@@ -3,7 +3,7 @@
 import * as React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Code2, ExternalLink, FolderKanban, Layers, Plus, Search, Trash2 } from "lucide-react";
+import { Code2, ExternalLink, Layers, Plus, Search, Trash2 } from "lucide-react";
 import { Alert } from "@/components/ui/Alert";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
@@ -14,7 +14,6 @@ import DialogConfirmation from "@/components/ui/DialogConfirmation";
 import { InputField } from "@/components/ui/InputField";
 import { SelectField } from "@/components/ui/SelectField";
 import { MOCK_GAME_MODULES, MOCK_GAME_TEMPLATES } from "@/data/mock-studio";
-import { useAuth } from "@/hooks/useAuth";
 import { apiFetch, ApiClientError } from "@/lib/api-client";
 import {
   CreateGameModuleSchema,
@@ -26,7 +25,6 @@ import {
 
 export default function ModulesManagementPage() {
   const router = useRouter();
-  const { canCreateCustomModule } = useAuth();
 
   const [modules, setModules] = React.useState<GameModuleListItemDto[]>(MOCK_GAME_MODULES);
   const [templates, setTemplates] = React.useState<GameTemplateListItemDto[]>(MOCK_GAME_TEMPLATES);
@@ -80,15 +78,22 @@ export default function ModulesManagementPage() {
 
   const handleCreateModule = async () => {
     setCreateError(null);
-    const effectiveSource: ModuleSourceDto = canCreateCustomModule ? newSource : "template";
 
-    const payload = {
-      name: newName,
-      slug: newSlug.trim() ? newSlug.trim() : undefined,
-      description: newDescription.trim() ? newDescription.trim() : null,
-      source: effectiveSource,
-      templateId: effectiveSource === "template" ? newTemplateId : null,
-    };
+    const payload =
+      newSource === "template"
+        ? {
+            name: newName,
+            ...(newSlug.trim() ? { slug: newSlug.trim() } : {}),
+            ...(newDescription.trim() ? { description: newDescription.trim() } : {}),
+            source: "template" as const,
+            templateId: newTemplateId,
+          }
+        : {
+            name: newName,
+            ...(newSlug.trim() ? { slug: newSlug.trim() } : {}),
+            ...(newDescription.trim() ? { description: newDescription.trim() } : {}),
+            source: "custom" as const,
+          };
 
     const parsed = CreateGameModuleSchema.safeParse(payload);
     if (!parsed.success) {
@@ -115,7 +120,7 @@ export default function ModulesManagementPage() {
       if (error instanceof ApiClientError && error.code === "SIMULATED_OFFLINE_SESSION") {
         // Tambahkan ke state lokal saat simulasi offline
         const mockVersionId =
-          effectiveSource === "custom"
+          newSource === "custom"
             ? "11111111-1111-4111-8111-111111111706"
             : newTemplateId === "sorting"
               ? "11111111-1111-4111-8111-111111111704"
@@ -312,8 +317,8 @@ export default function ModulesManagementPage() {
               onChange={setSourceFilter}
               options={[
                 { label: "Semua Jalur", value: "all" },
-                { label: "Template (Form Guru)", value: "template" },
-                { label: "Custom (Monaco Dev)", value: "custom" },
+                { label: "Template (Customizer + Kode)", value: "template" },
+                { label: "Custom (Monaco IDE)", value: "custom" },
               ]}
             />
           </div>
@@ -355,7 +360,7 @@ export default function ModulesManagementPage() {
         <div className="space-y-4">
           {createError && <Alert variant="fail" title="Validasi Gagal" description={createError} dismissible={false} />}
 
-          {/* Pilihan Jalur Pembuatan (RBAC Guard) */}
+          {/* Pilihan Jalur Pembuatan (FR-20b: Terbuka untuk Guru, Developer, & Admin) */}
           <div className="space-y-1.5">
             <label className="block text-xs font-semibold text-[#3A3F48]">Jalur Pembuatan Modul</label>
             <div className="grid gap-2.5 sm:grid-cols-2">
@@ -371,32 +376,29 @@ export default function ModulesManagementPage() {
               >
                 <div className="flex items-center gap-1.5 text-xs font-bold text-[#11181C]">
                   <Layers size={15} className="text-[#277BC0]" />
-                  <span>Jalur Template</span>
+                  <span>Mode Template</span>
                 </div>
-                <p className="text-[11px] text-[#606876]">Pilih dari 8 template &amp; isi form konfigurasi tanpa koding.</p>
+                <p className="text-[11px] text-[#606876]">
+                  Kustomisasi warna, gambar, audio &amp; soal ala WordPress + akses kode template di Monaco.
+                </p>
               </button>
 
               <button
                 type="button"
-                disabled={!canCreateCustomModule}
-                onClick={() => canCreateCustomModule && setNewSource("custom")}
+                onClick={() => setNewSource("custom")}
                 className={[
-                  "flex flex-col items-start gap-1 rounded-xl border-2 p-3 text-left transition-colors",
-                  !canCreateCustomModule
-                    ? "cursor-not-allowed border-[#E8E8E8] bg-[#F0F1F3] opacity-60"
-                    : newSource === "custom"
-                      ? "cursor-pointer border-[#277BC0] bg-[#E9F2F9]/60"
-                      : "cursor-pointer border-[#E8E8E8] bg-white hover:border-[#BABEC6]",
+                  "flex cursor-pointer flex-col items-start gap-1 rounded-xl border-2 p-3 text-left transition-colors",
+                  newSource === "custom"
+                    ? "border-[#277BC0] bg-[#E9F2F9]/60"
+                    : "border-[#E8E8E8] bg-white hover:border-[#BABEC6]",
                 ].join(" ")}
               >
                 <div className="flex items-center gap-1.5 text-xs font-bold text-[#11181C]">
                   <Code2 size={15} className="text-[#3674B5]" />
-                  <span>Jalur Custom (Monaco)</span>
+                  <span>Buat Game Custom (Monaco)</span>
                 </div>
                 <p className="text-[11px] text-[#606876]">
-                  {canCreateCustomModule
-                    ? "Tulis HTML, CSS, & JS bebas di dalam Monaco Editor."
-                    : "Khusus role Developer atau Admin."}
+                  Bangun game HTML, CSS, &amp; JS dari kerangka kosong lengkap dengan SDK <code>window.Kabiru</code>.
                 </p>
               </button>
             </div>

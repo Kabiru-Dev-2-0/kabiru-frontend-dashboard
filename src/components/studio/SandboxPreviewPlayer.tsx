@@ -2,27 +2,39 @@
 
 import * as React from "react";
 import {
+  ArrowRight,
+  Award,
   Maximize2,
   Minimize2,
-  Play,
+  RefreshCw,
   RotateCcw,
   ShieldCheck,
+  Sparkles,
+  Star,
   Terminal,
   TriangleAlert,
 } from "lucide-react";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
+import Dialog from "@/components/ui/Dialog";
 import { ProgressBar } from "@/components/ui/ProgressBar";
+import { apiFetch } from "@/lib/api-client";
 import {
   buildSandboxSrcdoc,
   createGameBridge,
   type BridgeEventLog,
+  type CompleteMessagePayload,
   type VirtualStudioFile,
 } from "@/lib/game-bridge";
+import type { GameSubmissionResultDto } from "@/types/game";
 
 export interface SandboxPreviewPlayerProps {
   title?: string;
+  versionKey?: string;
+  mode?: "preview" | "student-play";
+  testId?: string;
+  customResultScreen?: boolean;
   html: string;
   css?: string;
   js?: string;
@@ -32,10 +44,27 @@ export interface SandboxPreviewPlayerProps {
   baseStorageUrl?: string;
   height?: number;
   showEventLog?: boolean;
+  onNavigateNextMaterial?: () => void;
+  onSubmissionResult?: (result: GameSubmissionResultDto) => void;
+}
+
+function clamp(value: number, min: number, max: number): number {
+  return Math.max(min, Math.min(value, max));
+}
+
+function computeBundleSignature(html: string, css: string, js: string, files?: VirtualStudioFile[]): string {
+  if (Array.isArray(files) && files.length > 0) {
+    return files.map((f) => `${f.relativePath}:${f.isEntrypoint ? 1 : 0}:${f.content}`).join("|~|");
+  }
+  return `${html}|~|${css}|~|${js}`;
 }
 
 export function SandboxPreviewPlayer({
   title = "Live Iframe Sandbox Preview",
+  versionKey,
+  mode = "preview",
+  testId,
+  customResultScreen = false,
   html,
   css = "",
   js = "",
@@ -45,16 +74,71 @@ export function SandboxPreviewPlayer({
   baseStorageUrl,
   height = 410,
   showEventLog = true,
+  onNavigateNextMaterial,
+  onSubmissionResult,
 }: SandboxPreviewPlayerProps) {
   const iframeRef = React.useRef<HTMLIFrameElement | null>(null);
-  const [nonce, setNonce] = React.useState<string>(() => `kabiru-nonce-${Date.now()}`);
+  const configRef = React.useRef<Record<string, unknown>>(config);
+  const maxScoreRef = React.useRef<number>(maxScore);
+
+  configRef.current = config;
+  maxScoreRef.current = maxScore;
+
+  const [sessionNonce, setSessionNonce] = React.useState<string>(
+    () => `kabiru-nonce-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+  );
+
+  // Snapshot kode yang saat ini sedang terpasang di srcdoc (agar ketikan di Monaco atau geser warna tidak me-remount iframe)
+  const [committedBundle, setCommittedBundle] = React.useState(() => ({
+    html,
+    css,
+    js,
+    files,
+    initialConfig: config,
+    initialMaxScore: maxScore,
+    signature: computeBundleSignature(html, css, js, files),
+  }));
+
+  const liveCodeSignature = React.useMemo(
+    () => computeBundleSignature(html, css, js, files),
+    [html, css, js, files],
+  );
+  const hasPendingCodeChanges = liveCodeSignature !== committedBundle.signature;
+
   const [isReady, setIsReady] = React.useState(false);
   const [isCompleted, setIsCompleted] = React.useState(false);
   const [currentScore, setCurrentScore] = React.useState<number | null>(null);
+  const [lastResult, setLastResult] = React.useState<GameSubmissionResultDto | null>(null);
+  const [isResultModalOpen, setIsResultModalOpen] = React.useState(false);
   const [runtimeError, setRuntimeError] = React.useState<string | null>(null);
   const [logs, setLogs] = React.useState<BridgeEventLog[]>([]);
   const [isFullscreen, setIsFullscreen] = React.useState(false);
   const [showLogInFullscreen, setShowLogInFullscreen] = React.useState(true);
+
+  const rebuildSrcdocPreview = React.useCallback(() => {
+    setLogs([]);
+    setLastResult(null);
+    setIsResultModalOpen(false);
+    setCommittedBundle({
+      html,
+      css,
+      js,
+      files,
+      initialConfig: configRef.current,
+      initialMaxScore: maxScoreRef.current,
+      signature: computeBundleSignature(html, css, js, files),
+    });
+    setSessionNonce(`kabiru-nonce-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`);
+  }, [html, css, js, files]);
+
+  // Jika berpindah versi modul (atau setelah Reset ke Kode Template lewat versionKey), muat ulang srcdoc otomatis
+  const prevVersionKeyRef = React.useRef<string | undefined>(versionKey);
+  React.useEffect(() => {
+    if (prevVersionKeyRef.current !== versionKey) {
+      prevVersionKeyRef.current = versionKey;
+      rebuildSrcdocPreview();
+    }
+  }, [versionKey, rebuildSrcdocPreview]);
 
   React.useEffect(() => {
     if (!isFullscreen) return;
@@ -75,19 +159,137 @@ export function SandboxPreviewPlayer({
     };
   }, [isFullscreen]);
 
+  // srcdoc HANYA dihitung ulang saat committedBundle / sessionNonce berubah (BUKAN saat config berubah!)
   const srcdoc = React.useMemo(
     () =>
       buildSandboxSrcdoc({
-        html,
-        css,
-        js,
-        files,
-        config,
-        maxScore,
-        nonce,
+        html: committedBundle.html,
+        css: committedBundle.css,
+        js: committedBundle.js,
+        files: committedBundle.files,
+        config: committedBundle.initialConfig,
+        maxScore: committedBundle.initialMaxScore,
+        nonce: sessionNonce,
         baseStorageUrl,
       }),
-    [html, css, js, files, config, maxScore, nonce, baseStorageUrl],
+    [committedBundle, sessionNonce, baseStorageUrl],
+  );
+
+  // Kirim kabiru:config_update secara instan tanpa reload iframe saat warna/aset/soal berubah
+  React.useEffect(() => {
+    if (!isReady) return;
+    const win = iframeRef.current?.contentWindow;
+    if (!win) return;
+
+    const updatePayload = {
+      type: "kabiru:config_update",
+      nonce: sessionNonce,
+      config,
+      maxScore,
+    };
+
+    win.postMessage(updatePayload, "*");
+    setLogs((prev) =>
+      [
+        {
+          id: `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+          timestamp: new Date().toLocaleTimeString("id-ID", { hour12: false }),
+          direction: "host->iframe" as const,
+          type: "kabiru:config_update",
+          summary: `Live config update dikirim tanpa reload (maxScore: ${maxScore})`,
+          payload: updatePayload,
+        },
+        ...prev,
+      ].slice(0, 30),
+    );
+  }, [config, maxScore, isReady, sessionNonce]);
+
+  const handleCompleteFromIframe = React.useCallback(
+    async (msg: CompleteMessagePayload, replyResult: (result: GameSubmissionResultDto) => void) => {
+      const limitScore = maxScoreRef.current > 0 ? maxScoreRef.current : 100;
+      const rawMax = msg.rawMax && msg.rawMax > 0 ? msg.rawMax : limitScore;
+      const rawScore = clamp(msg.rawScore ?? msg.score ?? 0, 0, rawMax);
+      const simulatedFinalScore = Number(((rawScore / rawMax) * limitScore).toFixed(2));
+      const simulatedPassed = (rawScore / rawMax) * 100 >= 70;
+
+      // 1. Mode Preview (teacher-preview / dev-preview): JANGAN panggil POST /v1/progress/submissions
+      if (mode === "preview" || !testId) {
+        const previewResult: GameSubmissionResultDto = {
+          finalScore: simulatedFinalScore,
+          rawScore,
+          rawMax,
+          unit: msg.unit ?? null,
+          passed: simulatedPassed,
+          expEarned: 0,
+          leveledUp: false,
+          isPreview: true,
+        };
+
+        setCurrentScore(simulatedFinalScore);
+        setIsCompleted(true);
+        setLastResult(previewResult);
+        replyResult(previewResult);
+        onSubmissionResult?.(previewResult);
+
+        if (!customResultScreen) {
+          setIsResultModalOpen(true);
+        }
+        return;
+      }
+
+      // 2. Mode Siswa (student-play): Panggil POST /api/progress/submissions -> POST /v1/progress/submissions
+      try {
+        const normalized100 = Number(((rawScore / rawMax) * 100).toFixed(2));
+        const res = await apiFetch<GameSubmissionResultDto>("/api/progress/submissions", {
+          method: "POST",
+          body: {
+            testId,
+            score: normalized100,
+            rawScore,
+            rawMax,
+            ...(msg.unit ? { unit: msg.unit } : {}),
+            durationSeconds: Math.max(0, Math.round(msg.durationSeconds ?? 0)),
+            hintsUsed: msg.hintsUsed ?? 0,
+            answers: msg.answers ?? {},
+          },
+        });
+
+        const officialResult: GameSubmissionResultDto = res.data ?? {
+          finalScore: normalized100,
+          rawScore,
+          rawMax,
+          unit: msg.unit ?? null,
+          passed: simulatedPassed,
+          expEarned: 0,
+          leveledUp: false,
+          isPreview: false,
+        };
+
+        setCurrentScore(officialResult.finalScore);
+        setIsCompleted(true);
+        setLastResult(officialResult);
+        replyResult(officialResult);
+        onSubmissionResult?.(officialResult);
+
+        if (!customResultScreen) {
+          setIsResultModalOpen(true);
+        }
+      } catch (err) {
+        setRuntimeError(err instanceof Error ? err.message : "Gagal menyimpan skor ke server.");
+        const fallbackResult: GameSubmissionResultDto = {
+          finalScore: simulatedFinalScore,
+          rawScore,
+          rawMax,
+          unit: msg.unit ?? null,
+          passed: simulatedPassed,
+          expEarned: 0,
+          leveledUp: false,
+          isPreview: true,
+        };
+        replyResult(fallbackResult);
+      }
+    },
+    [mode, testId, customResultScreen, onSubmissionResult],
   );
 
   React.useEffect(() => {
@@ -98,12 +300,12 @@ export function SandboxPreviewPlayer({
 
     const cleanup = createGameBridge({
       getFrameWindow: () => iframeRef.current?.contentWindow ?? null,
-      nonce,
-      maxScore,
-      config,
+      nonce: sessionNonce,
+      getMaxScore: () => maxScoreRef.current,
+      getConfig: () => configRef.current,
       onReady: () => setIsReady(true),
       onScore: (clamped) => setCurrentScore(clamped),
-      onComplete: () => setIsCompleted(true),
+      onComplete: handleCompleteFromIframe,
       onError: (msg) => setRuntimeError(msg),
       onEventLog: (entry) => {
         setLogs((prev) => [entry, ...prev].slice(0, 30));
@@ -111,39 +313,33 @@ export function SandboxPreviewPlayer({
     });
 
     return cleanup;
-  }, [nonce, maxScore, config]);
-
-  const handleReload = () => {
-    setLogs([]);
-    setNonce(`kabiru-nonce-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`);
-  };
-
-  const handleReinjectConfig = () => {
-    const win = iframeRef.current?.contentWindow;
-    if (!win) return;
-    const initPayload = {
-      type: "kabiru:init",
-      nonce,
-      config,
-      maxScore,
-    };
-    win.postMessage(initPayload, "*");
-    setLogs((prev) =>
-      [
-        {
-          id: `${Date.now()}-manual`,
-          timestamp: new Date().toLocaleTimeString("id-ID", { hour12: false }),
-          direction: "host->iframe" as const,
-          type: "kabiru:init",
-          summary: `Hot-reload config & maxScore (${maxScore}) dikirim ke iframe`,
-          payload: initPayload,
-        },
-        ...prev,
-      ].slice(0, 30),
-    );
-  };
+  }, [sessionNonce, handleCompleteFromIframe]);
 
   const scorePercent = currentScore !== null && maxScore > 0 ? Math.round((currentScore / maxScore) * 100) : 0;
+
+  // Render barisan bintang jika unit === 'stars' (dibatasi visual maks 15 ikon bintang agar rapi)
+  const renderStarRating = (result: GameSubmissionResultDto) => {
+    if (result.unit !== "stars" || result.rawMax <= 0) return null;
+    const visualTotal = Math.min(result.rawMax, 15);
+    const filledCount = Math.round((result.rawScore / result.rawMax) * visualTotal);
+
+    return (
+      <div className="flex flex-col items-center gap-1.5 rounded-xl border border-[#F5A524]/30 bg-[#FFF7E6] px-4 py-3">
+        <div className="flex flex-wrap items-center justify-center gap-1">
+          {Array.from({ length: visualTotal }).map((_, idx) => (
+            <Star
+              key={idx}
+              size={20}
+              className={idx < filledCount ? "fill-[#F5A524] text-[#F5A524]" : "text-[#D1D3D8]"}
+            />
+          ))}
+        </div>
+        <span className="text-xs font-bold text-[#7D5700]">
+          Perolehan Bintang: {result.rawScore} / {result.rawMax} Bintang
+        </span>
+      </div>
+    );
+  };
 
   return (
     <div
@@ -163,12 +359,21 @@ export function SandboxPreviewPlayer({
       >
         {/* Header Bar Sandbox */}
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2 border-b border-[#E8E8E8] pb-3">
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <ShieldCheck size={18} className="text-[#277BC0]" aria-hidden="true" />
             <span className="text-sm font-bold text-[#11181C]">{title}</span>
             <Badge color={isReady ? "success-outline" : "warning-outline"} size="sm">
               {isReady ? "Bridge Ready" : "Booting..."}
             </Badge>
+            {mode === "student-play" ? (
+              <Badge color="primary" size="sm">
+                Mode Siswa
+              </Badge>
+            ) : (
+              <Badge color="primary-outline" size="sm">
+                Mode Preview
+              </Badge>
+            )}
             {isCompleted && (
               <Badge color="success" size="sm">
                 Selesai
@@ -177,11 +382,13 @@ export function SandboxPreviewPlayer({
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            <Button variant="primary-outline" onClick={handleReinjectConfig} leftIcon={<Play size={14} />}>
-              Kirim Ulang Config
-            </Button>
-            <Button variant="accent-outline" onClick={handleReload} leftIcon={<RotateCcw size={14} />}>
-              Reset Sandbox
+            <Button
+              variant={hasPendingCodeChanges ? "warning" : "primary-outline"}
+              onClick={rebuildSrcdocPreview}
+              leftIcon={<RefreshCw size={14} />}
+              title="Rebuild srcdoc setelah mengubah kode HTML/CSS/JS di Monaco Editor"
+            >
+              {hasPendingCodeChanges ? "Muat Ulang Preview (Kode Berubah)" : "Muat Ulang Preview"}
             </Button>
             {isFullscreen && showEventLog && (
               <Button
@@ -207,7 +414,7 @@ export function SandboxPreviewPlayer({
         <div className="mb-3 flex flex-wrap items-center justify-between gap-4 rounded-lg border border-[#E8E8E8] bg-[#FAFCFF] px-3.5 py-2.5">
           <div className="flex items-center gap-3">
             <span className="text-xs font-semibold text-[#3A3F48]">
-              Skor Diterima:{" "}
+              Skor Akhir:{" "}
               <strong className="text-[#277BC0]">
                 {currentScore !== null ? `${currentScore} / ${maxScore}` : `— / ${maxScore}`}
               </strong>
@@ -216,7 +423,7 @@ export function SandboxPreviewPlayer({
               size="md"
               variant={isCompleted ? "success" : "primary"}
               value={scorePercent}
-              width={130}
+              width={120}
               showPercentage={false}
               showDetail={false}
             />
@@ -225,7 +432,7 @@ export function SandboxPreviewPlayer({
           <div className="flex items-center gap-2 text-[11px] text-[#606876]">
             <code>sandbox=&quot;allow-scripts&quot;</code>
             <span>•</span>
-            <code>connect-src &apos;none&apos;</code>
+            <code>{customResultScreen ? "Custom Result UI" : "LMS Result Modal"}</code>
           </div>
         </div>
 
@@ -236,7 +443,7 @@ export function SandboxPreviewPlayer({
           </div>
         )}
 
-        {/* Iframe Container */}
+        {/* Iframe Container (Tetap sandbox="allow-scripts" tanpa allow-same-origin) */}
         <div
           className={
             isFullscreen
@@ -246,16 +453,39 @@ export function SandboxPreviewPlayer({
         >
           <iframe
             ref={iframeRef}
-            key={nonce}
+            key={sessionNonce}
             title={title}
             sandbox="allow-scripts"
             srcDoc={srcdoc}
             style={{
-              height: isFullscreen ? (showLogInFullscreen && showEventLog ? "calc(100vh - 360px)" : "calc(100vh - 195px)") : height,
+              height: isFullscreen
+                ? showLogInFullscreen && showEventLog
+                  ? "calc(100vh - 360px)"
+                  : "calc(100vh - 195px)"
+                : height,
             }}
             className="block w-full border-0 bg-white"
           />
         </div>
+
+        {/* Navigasi Luar Iframe khusus saat custom_result_screen === true (Anti Dobel Pop-Up) */}
+        {isCompleted && customResultScreen && (
+          <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#008559]/30 bg-[#E6F8F2] px-4 py-2.5">
+            <span className="text-xs font-semibold text-[#008559]">
+              Permainan selesai (Skor: {lastResult?.finalScore ?? currentScore ?? 0}). Layar hasil ditampilkan langsung di dalam game.
+            </span>
+            <div className="flex items-center gap-2">
+              <Button variant="primary-outline" leftIcon={<RotateCcw size={14} />} onClick={rebuildSrcdocPreview}>
+                Ulangi
+              </Button>
+              {onNavigateNextMaterial && (
+                <Button variant="success" rightIcon={<ArrowRight size={14} />} onClick={onNavigateNextMaterial}>
+                  Lanjut ke Materi Berikutnya
+                </Button>
+              )}
+            </div>
+          </div>
+        )}
       </Card>
 
       {/* Event Console Log */}
@@ -279,7 +509,7 @@ export function SandboxPreviewPlayer({
           {logs.length === 0 ? (
             <p className="rounded-lg bg-[#F0F1F3]/60 px-3 py-4 text-center text-xs text-[#606876]">
               Belum ada pesan postMessage dari iframe. Mainkan game di atas untuk menguji event{" "}
-              <code>kabiru:score</code> dan <code>kabiru:complete</code>.
+              <code>kabiru:complete</code> dan balasan <code>kabiru:result</code>.
             </p>
           ) : (
             <div className="max-h-[160px] space-y-1.5 overflow-y-auto rounded-lg border border-[#E8E8E8] bg-[#11181C] p-3 font-mono text-[11px] text-[#E6F8F2]">
@@ -305,6 +535,80 @@ export function SandboxPreviewPlayer({
           )}
         </Card>
       )}
+
+      {/* Modal Hasil Standar LMS (Hanya muncul apabila manifest.custom_result_screen === false) */}
+      <Dialog
+        open={isResultModalOpen && Boolean(lastResult) && !customResultScreen}
+        onClose={() => setIsResultModalOpen(false)}
+        onConfirm={
+          onNavigateNextMaterial
+            ? () => {
+                setIsResultModalOpen(false);
+                onNavigateNextMaterial();
+              }
+            : () => {
+                setIsResultModalOpen(false);
+                rebuildSrcdocPreview();
+              }
+        }
+        confirmText={onNavigateNextMaterial ? "Lanjut ke Materi Berikutnya" : "Mainkan Ulang"}
+        cancelText="Tutup"
+        title={lastResult?.passed ? "Tantangan Berhasil Diselesaikan!" : "Hasil Penyelesaian Permainan"}
+        description={
+          lastResult?.isPreview
+            ? "Simulasi hasil pada Mode Preview Studio (tidak disimpan ke riwayat nilai siswa)."
+            : "Skor dan perolehan EXP telah disinkronkan ke server Kabiru."
+        }
+      >
+        {lastResult && (
+          <div className="space-y-4">
+            {/* Kartu Skor Utama */}
+            <div className="flex flex-col items-center justify-center gap-2 rounded-xl border border-[#E8E8E8] bg-[#FAFCFF] p-5 text-center">
+              <div className="flex items-center gap-2">
+                <Badge color={lastResult.passed ? "success" : "warning"} size="sm">
+                  {lastResult.passed ? "LULUS KKM (>= 70%)" : "BELUM LULUS KKM"}
+                </Badge>
+                {lastResult.isPreview && (
+                  <Badge color="primary-outline" size="sm">
+                    Simulasi Preview
+                  </Badge>
+                )}
+              </div>
+
+              <div className="mt-1 text-3xl font-extrabold text-[#11181C]">
+                {lastResult.finalScore}
+                <span className="text-base font-semibold text-[#606876]"> / {maxScore}</span>
+              </div>
+
+              {lastResult.unit && lastResult.unit !== "stars" && (
+                <p className="text-xs text-[#606876]">
+                  Skor Mentah: <strong>{lastResult.rawScore}</strong> dari <strong>{lastResult.rawMax}</strong> ({lastResult.unit})
+                </p>
+              )}
+            </div>
+
+            {/* Visualisasi Bintang jika unit === 'stars' */}
+            {renderStarRating(lastResult)}
+
+            {/* Informasi Perolehan EXP & Level Up */}
+            <div className="flex items-center justify-between rounded-xl border border-[#008559]/30 bg-[#E6F8F2] px-4 py-3">
+              <div className="flex items-center gap-2">
+                <Sparkles size={16} className="text-[#008559]" />
+                <span className="text-xs font-semibold text-[#11181C]">Perolehan Gamifikasi EXP</span>
+              </div>
+              <div className="flex items-center gap-2">
+                <span className="text-sm font-extrabold text-[#008559]">+{lastResult.expEarned} EXP</span>
+                {lastResult.leveledUp && (
+                  <Badge color="warning" size="sm">
+                    <Award size={12} className="mr-1 inline" />
+                    LEVEL UP!
+                  </Badge>
+                )}
+              </div>
+            </div>
+          </div>
+        )}
+      </Dialog>
     </div>
   );
 }

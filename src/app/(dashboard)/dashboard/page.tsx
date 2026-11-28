@@ -27,7 +27,7 @@ import type { GameModuleListItemDto, GameTemplateListItemDto } from "@/types/gam
 import type { ChallengeCatalogItemDto } from "@/types/learning";
 
 export default function DashboardPage() {
-  const { user, canCreateCustomModule } = useAuth();
+  const { user } = useAuth();
   const [templates, setTemplates] = React.useState<GameTemplateListItemDto[]>(MOCK_GAME_TEMPLATES);
   const [modules, setModules] = React.useState<GameModuleListItemDto[]>(MOCK_GAME_MODULES);
   const [challenges, setChallenges] = React.useState<ChallengeCatalogItemDto[]>(MOCK_CHALLENGES);
@@ -263,17 +263,16 @@ export default function DashboardPage() {
               </Link>
             </div>
 
-            {canCreateCustomModule && (
-              <div className="rounded-xl border border-[#277BC0]/30 bg-[#E9F2F9]/60 p-3.5 text-xs text-[#1C5788]">
-                <div className="flex items-center gap-1.5 font-bold">
-                  <Code2 size={15} />
-                  <span>Akses Developer / Admin Aktif</span>
-                </div>
-                <p className="mt-1">
-                  Anda memiliki izin membuat modul <strong>Custom Code (HTML/CSS/JS)</strong> menggunakan Monaco Editor.
-                </p>
+            <div className="rounded-xl border border-[#277BC0]/30 bg-[#E9F2F9]/60 p-3.5 text-xs text-[#1C5788]">
+              <div className="flex items-center gap-1.5 font-bold">
+                <Code2 size={15} />
+                <span>Game Studio v1.1.0 Aktif</span>
               </div>
-            )}
+              <p className="mt-1">
+                Anda dapat membuat game melalui <strong>Mode Template (Customizer + Kode)</strong> maupun{" "}
+                <strong>Mode Custom (Monaco Editor)</strong>.
+              </p>
+            </div>
           </div>
         </Card>
       </div>

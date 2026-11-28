@@ -18,7 +18,7 @@ export interface AuthContextValue {
 const AuthContext = React.createContext<AuthContextValue | null>(null);
 
 export function canAuthorCustomModules(role?: AuthorRole | null): boolean {
-  return role === "developer" || role === "admin";
+  return role === "teacher" || role === "developer" || role === "admin";
 }
 
 export function AuthProvider({

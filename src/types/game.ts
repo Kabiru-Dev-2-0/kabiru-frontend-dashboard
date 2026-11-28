@@ -1,7 +1,19 @@
 import { z } from "zod";
 
 export const MAX_GAME_CONFIG_BYTES = 64 * 1024; // 64 KB batas aman JSONB config
+export const MAX_GAME_IMAGE_BYTES = 2 * 1024 * 1024; // 2 MB batas gambar (PNG/JPG/WebP)
+export const MAX_GAME_AUDIO_BYTES = 3 * 1024 * 1024; // 3 MB batas audio (MP3/OGG/WAV)
 export const MAX_MODULE_VERSION_BYTES = 5 * 1024 * 1024; // 5 MB batas total file per versi modul
+
+export const HexColorSchema = z
+  .string()
+  .trim()
+  .regex(/^#([0-9A-Fa-f]{6})$/, "Format warna wajib Hex #RRGGBB (contoh: #0284C7)");
+
+export interface GameAssetSlotValue {
+  assetId: string;
+  url: string;
+}
 
 export type ModuleSourceDto = "template" | "custom";
 export type VersionStatusDto = "draft" | "published" | "archived";
@@ -59,6 +71,7 @@ export const ManifestSchema = z
       })
       .default({ html: "index.html", css: "style.css", js: "script.js" }),
     max_score: z.number().int().positive("max_score harus lebih besar dari 0").max(1000, "max_score maksimal 1000").default(100),
+    custom_result_screen: z.boolean().default(false),
     config_schema: z.record(z.string(), z.unknown()).optional(),
   })
   .refine((m) => (m.source === "template") === Boolean(m.template_id), {
@@ -146,7 +159,14 @@ export interface GameTemplateListItemDto {
   isActive: boolean;
 }
 
+export interface GameStarterFilesDto {
+  html: string;
+  css: string;
+  js: string;
+}
+
 export interface GameTemplateDetailDto extends GameTemplateListItemDto {
+  starterFiles?: GameStarterFilesDto;
   createdAt: string;
 }
 
@@ -247,4 +267,31 @@ export interface GamePlayerPayloadDto {
 export interface MutationResultDto {
   id: string;
   deleted: boolean;
+}
+
+export interface SubmitGameResultPayloadDto {
+  testId: string;
+  score?: number;
+  rawScore?: number;
+  rawMax?: number;
+  unit?: string;
+  hintsUsed?: number;
+  durationSeconds?: number;
+  answers?: Record<string, unknown>;
+}
+
+export interface GameSubmissionResultDto {
+  submissionId?: string;
+  testId?: string;
+  finalScore: number;
+  rawScore: number;
+  rawMax: number;
+  unit: string | null;
+  passed: boolean;
+  mastery?: string;
+  expEarned: number;
+  totalExp?: number | string;
+  currentLevel?: { id: string; name: string; minExp: number } | null;
+  leveledUp: boolean;
+  isPreview: boolean;
 }

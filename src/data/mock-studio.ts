@@ -16,10 +16,81 @@ import type {
 } from "@/types/learning";
 
 // ==========================================
-// 1. KATALOG 8 TEMPLATE GAME (SINKRON SEED.TS BACKEND)
+// 1. KATALOG 8 TEMPLATE GAME (SINKRON SEED.TS BACKEND v1.1.0)
 // ==========================================
 
-export const MOCK_GAME_TEMPLATES: GameTemplateListItemDto[] = [
+const SHARED_THEME_SCHEMA = {
+  type: "object",
+  title: "Tema Warna",
+  properties: {
+    primaryColor: { type: "string", title: "Warna Utama", default: "#0284C7", "x-ui-widget": "color" },
+    backgroundColor: { type: "string", title: "Warna Latar", default: "#F8FAFC", "x-ui-widget": "color" },
+    surfaceColor: { type: "string", title: "Warna Kartu", default: "#FFFFFF", "x-ui-widget": "color" },
+    textColor: { type: "string", title: "Warna Teks", default: "#0F172A", "x-ui-widget": "color" },
+    accentColor: { type: "string", title: "Warna Aksen", default: "#16A34A", "x-ui-widget": "color" },
+  },
+};
+
+const SHARED_ASSETS_SCHEMA = {
+  type: "object",
+  title: "Aset Gambar & Audio",
+  properties: {
+    backgroundImage: { type: "object", nullable: true, title: "Gambar Latar", "x-ui-widget": "image-upload" },
+    bgmAudio: { type: "object", nullable: true, title: "Musik Latar (BGM)", "x-ui-widget": "audio-upload" },
+    correctSfx: { type: "object", nullable: true, title: "Suara Jawaban Benar", "x-ui-widget": "audio-upload" },
+    wrongSfx: { type: "object", nullable: true, title: "Suara Jawaban Salah", "x-ui-widget": "audio-upload" },
+  },
+};
+
+const SHARED_GAMEPLAY_SCHEMA = {
+  type: "object",
+  title: "Pengaturan Permainan",
+  properties: {
+    bgmVolume: { type: "number", title: "Volume Musik Latar (0 - 1)", minimum: 0, maximum: 1, default: 0.5 },
+    timeLimitSeconds: { type: "integer", title: "Batas Waktu (Detik)", minimum: 10, maximum: 600, default: 60 },
+  },
+};
+
+const DEFAULT_THEME_CONFIG = {
+  primaryColor: "#0284C7",
+  backgroundColor: "#F8FAFC",
+  surfaceColor: "#FFFFFF",
+  textColor: "#0F172A",
+  accentColor: "#16A34A",
+};
+
+const DEFAULT_ASSETS_CONFIG = {
+  backgroundImage: null,
+  bgmAudio: null,
+  correctSfx: null,
+  wrongSfx: null,
+};
+
+function wrapV11Templates(rawTemplates: GameTemplateListItemDto[]): GameTemplateListItemDto[] {
+  return rawTemplates.map((tpl) => ({
+    ...tpl,
+    configSchema: {
+      type: "object",
+      properties: {
+        theme: SHARED_THEME_SCHEMA,
+        assets: SHARED_ASSETS_SCHEMA,
+        gameplay: SHARED_GAMEPLAY_SCHEMA,
+        content: {
+          ...tpl.configSchema,
+          title: "Konten & Soal Permainan",
+        },
+      },
+    },
+    defaultConfig: {
+      theme: DEFAULT_THEME_CONFIG,
+      assets: DEFAULT_ASSETS_CONFIG,
+      gameplay: { bgmVolume: 0.5, timeLimitSeconds: 60 },
+      content: tpl.defaultConfig,
+    },
+  }));
+}
+
+const RAW_GAME_TEMPLATES: GameTemplateListItemDto[] = [
   {
     id: "multiple_choice",
     name: "Multiple Choice",
@@ -221,6 +292,8 @@ export const MOCK_GAME_TEMPLATES: GameTemplateListItemDto[] = [
   },
 ];
 
+export const MOCK_GAME_TEMPLATES: GameTemplateListItemDto[] = wrapV11Templates(RAW_GAME_TEMPLATES);
+
 // ==========================================
 // 2. ENGINE RUNTIME INTERAKTIF UNTUK 8 TEMPLATE
 // ==========================================
@@ -244,18 +317,30 @@ export function getTemplatePreviewFiles(templateId: string | null): {
 </html>`;
 
   const css = `
+:root {
+  --kabiru-primary: #277BC0;
+  --kabiru-bg: #FAFCFF;
+  --kabiru-surface: #FFFFFF;
+  --kabiru-text: #11181C;
+  --kabiru-accent: #008559;
+  --kabiru-bg-image: none;
+}
 * { box-sizing: border-box; }
 body {
   margin: 0;
   padding: 20px;
   font-family: 'Sora', system-ui, -apple-system, sans-serif;
-  background: #FAFCFF;
-  color: #11181C;
+  background-color: var(--kabiru-bg);
+  background-image: var(--kabiru-bg-image);
+  background-size: cover;
+  background-position: center;
+  color: var(--kabiru-text);
+  min-height: 100vh;
 }
 .shell {
   max-width: 560px;
   margin: 0 auto;
-  background: #FFFFFF;
+  background: var(--kabiru-surface);
   border: 2px solid #E8E8E8;
   border-radius: 16px;
   padding: 22px;
@@ -266,7 +351,7 @@ body {
   padding: 4px 10px;
   border-radius: 999px;
   background: #E9F2F9;
-  color: #277BC0;
+  color: var(--kabiru-primary);
   font-size: 11px;
   font-weight: 700;
   margin-bottom: 10px;
@@ -275,7 +360,7 @@ h2 {
   margin: 0 0 12px 0;
   font-size: 16px;
   line-height: 1.45;
-  color: #11181C;
+  color: var(--kabiru-text);
 }
 .option-list {
   display: flex;
@@ -292,15 +377,15 @@ h2 {
   padding: 11px 14px;
   border-radius: 10px;
   border: 2px solid #D1D3D8;
-  background: #FFFFFF;
-  color: #3A3F48;
+  background: var(--kabiru-surface);
+  color: var(--kabiru-text);
   font-size: 13px;
   font-weight: 600;
   cursor: pointer;
   transition: all 0.12s ease;
 }
-.option-btn:hover { border-color: #277BC0; background: #F5FAFF; }
-.option-btn.selected { border-color: #277BC0; background: #E9F2F9; color: #1C5788; }
+.option-btn:hover { border-color: var(--kabiru-primary); }
+.option-btn.selected { border-color: var(--kabiru-primary); background: #E9F2F9; color: #1C5788; }
 .input-box, .code-box {
   width: 100%;
   padding: 10px 12px;
@@ -342,15 +427,13 @@ h2 {
   width: 100%;
   height: 42px;
   border-radius: 10px;
-  border: 3px solid #2370AF;
-  background: #277BC0;
+  border: none;
+  background: var(--kabiru-primary);
   color: #FFFFFF;
   font-weight: 700;
   font-size: 13px;
   cursor: pointer;
-  box-shadow: 0 5px 0 #2370AF;
 }
-.btn-submit:active { transform: translateY(2px); box-shadow: 0 2px 0 #2370AF; }
 .feedback {
   margin-top: 14px;
   padding: 12px;
@@ -367,9 +450,40 @@ h2 {
 (function () {
   var TEMPLATE_ID = ${JSON.stringify(templateId ?? "multiple_choice")};
   var root = document.getElementById("app");
+  var startedAtMs = Date.now();
+  var bgmEl = null;
+  var latestFullConfig = {};
 
-  function mountGame(config, maxScore) {
-    var cfg = config || {};
+  function applyMediaAssets(fullCfg) {
+    var assets = (fullCfg && fullCfg.assets) || {};
+    var bgUrl = assets.backgroundImage && assets.backgroundImage.url ? assets.backgroundImage.url : null;
+    document.documentElement.style.setProperty("--kabiru-bg-image", bgUrl ? 'url("' + encodeURI(bgUrl) + '")' : "none");
+
+    var bgmUrl = assets.bgmAudio && assets.bgmAudio.url ? assets.bgmAudio.url : null;
+    if (bgmUrl) {
+      if (!bgmEl || bgmEl.src !== bgmUrl) {
+        if (bgmEl) bgmEl.pause();
+        bgmEl = new Audio(bgmUrl);
+        bgmEl.loop = true;
+        bgmEl.volume = Number((fullCfg.gameplay && fullCfg.gameplay.bgmVolume) ?? 0.5);
+        bgmEl.play().catch(function () {});
+      }
+    } else if (bgmEl) {
+      bgmEl.pause();
+      bgmEl = null;
+    }
+  }
+
+  function playSfx(slot) {
+    var assets = (latestFullConfig && latestFullConfig.assets) || {};
+    var url = assets[slot] && assets[slot].url ? assets[slot].url : null;
+    if (url) new Audio(url).play().catch(function () {});
+  }
+
+  function mountGame(fullConfig, maxScore) {
+    latestFullConfig = fullConfig || {};
+    applyMediaAssets(latestFullConfig);
+    var cfg = (latestFullConfig && latestFullConfig.content) ? latestFullConfig.content : latestFullConfig;
     var limitScore = typeof maxScore === "number" ? maxScore : 100;
     root.innerHTML = "";
 
@@ -408,17 +522,24 @@ h2 {
       var submit = document.createElement("button");
       submit.className = "btn-submit";
       submit.textContent = "Periksa Jawaban";
-      submit.onclick = function () {
+      submit.onclick = async function () {
         if (selected < 0) return;
         var isRight = selected === Number(cfg.answerIndex || 0);
-        var earned = isRight ? limitScore : 0;
+        playSfx(isRight ? "correctSfx" : "wrongSfx");
+        var durationSeconds = Math.max(1, Math.round((Date.now() - startedAtMs) / 1000));
+        var res = window.Kabiru
+          ? await window.Kabiru.complete({
+              rawScore: isRight ? 3 : 0,
+              rawMax: 3,
+              unit: "stars",
+              durationSeconds: durationSeconds,
+              answers: { selectedIndex: selected }
+            })
+          : { finalScore: isRight ? limitScore : 0 };
         feedback.className = isRight ? "feedback ok" : "feedback err";
-        feedback.textContent = (isRight ? "Benar! (+" + earned + " poin). " : "Kurang tepat. ") + (cfg.explanation || "");
+        feedback.textContent =
+          (isRight ? "Benar! Skor Akhir: " + res.finalScore + ". " : "Kurang tepat. ") + (cfg.explanation || "");
         root.appendChild(feedback);
-        if (window.Kabiru) {
-          window.Kabiru.submitScore(earned);
-          window.Kabiru.complete();
-        }
       };
       root.appendChild(submit);
       return;
@@ -459,19 +580,25 @@ h2 {
       var btnSort = document.createElement("button");
       btnSort.className = "btn-submit";
       btnSort.textContent = "Periksa Urutan";
-      btnSort.onclick = function () {
+      btnSort.onclick = async function () {
         var matches = 0;
         targetItems.forEach(function (t, i) {
           if (currentItems[i] === t) matches++;
         });
-        var score = Math.round((matches / Math.max(targetItems.length, 1)) * limitScore);
-        feedback.className = score === limitScore ? "feedback ok" : "feedback err";
-        feedback.textContent = "Cocok " + matches + "/" + targetItems.length + " posisi. Skor: " + score + "/" + limitScore;
+        playSfx(matches === targetItems.length ? "correctSfx" : "wrongSfx");
+        var durationSeconds = Math.max(1, Math.round((Date.now() - startedAtMs) / 1000));
+        var res = window.Kabiru
+          ? await window.Kabiru.complete({
+              rawScore: matches,
+              rawMax: Math.max(targetItems.length, 1),
+              unit: "stars",
+              durationSeconds: durationSeconds,
+              answers: { orderedItems: currentItems }
+            })
+          : { finalScore: Math.round((matches / Math.max(targetItems.length, 1)) * limitScore) };
+        feedback.className = matches === targetItems.length ? "feedback ok" : "feedback err";
+        feedback.textContent = "Cocok " + matches + "/" + targetItems.length + " posisi. Skor Akhir: " + res.finalScore;
         root.appendChild(feedback);
-        if (window.Kabiru) {
-          window.Kabiru.submitScore(score);
-          window.Kabiru.complete();
-        }
       };
       root.appendChild(btnSort);
       return;
@@ -502,18 +629,24 @@ h2 {
       var cSubmit = document.createElement("button");
       cSubmit.className = "btn-submit";
       cSubmit.textContent = "Periksa Pilihan";
-      cSubmit.onclick = function () {
+      cSubmit.onclick = async function () {
         var hits = 0;
         chosen.forEach(function (v) { if (correctSet.has(v)) hits++; else hits--; });
-        var ratio = Math.max(0, hits) / Math.max(correctSet.size, 1);
-        var sc = Math.round(ratio * limitScore);
-        feedback.className = sc === limitScore ? "feedback ok" : "feedback err";
-        feedback.textContent = "Skor Anda: " + sc + " / " + limitScore;
+        var clampedHits = Math.max(0, hits);
+        var totalMax = Math.max(correctSet.size, 1);
+        playSfx(clampedHits === totalMax ? "correctSfx" : "wrongSfx");
+        var res = window.Kabiru
+          ? await window.Kabiru.complete({
+              rawScore: clampedHits,
+              rawMax: totalMax,
+              unit: "stars",
+              durationSeconds: Math.max(1, Math.round((Date.now() - startedAtMs) / 1000)),
+              answers: { selectedIndices: Array.from(chosen) }
+            })
+          : { finalScore: Math.round((clampedHits / totalMax) * limitScore) };
+        feedback.className = clampedHits === totalMax ? "feedback ok" : "feedback err";
+        feedback.textContent = "Skor Akhir Anda: " + res.finalScore + " / " + limitScore;
         root.appendChild(feedback);
-        if (window.Kabiru) {
-          window.Kabiru.submitScore(sc);
-          window.Kabiru.complete();
-        }
       };
       root.appendChild(cSubmit);
       return;
@@ -534,20 +667,25 @@ h2 {
       var fBtn = document.createElement("button");
       fBtn.className = "btn-submit";
       fBtn.textContent = "Periksa Jawaban";
-      fBtn.onclick = function () {
+      fBtn.onclick = async function () {
         var expected = TEMPLATE_ID === "code_debugger"
           ? String(cfg.fixedLine || "").trim()
           : String((cfg.blanks && cfg.blanks[0]) || "").trim();
         var actual = inp.value.trim();
         var ok = cfg.caseSensitive ? actual === expected : actual.toLowerCase() === expected.toLowerCase();
-        var sc = ok ? limitScore : 0;
+        playSfx(ok ? "correctSfx" : "wrongSfx");
+        var res = window.Kabiru
+          ? await window.Kabiru.complete({
+              rawScore: ok ? 3 : 0,
+              rawMax: 3,
+              unit: "stars",
+              durationSeconds: Math.max(1, Math.round((Date.now() - startedAtMs) / 1000)),
+              answers: { answer: actual }
+            })
+          : { finalScore: ok ? limitScore : 0 };
         feedback.className = ok ? "feedback ok" : "feedback err";
-        feedback.textContent = ok ? "Tepat sekali! Skor +" + sc : "Belum tepat. Kunci yang diharapkan: " + expected;
+        feedback.textContent = ok ? "Tepat sekali! Skor Akhir: " + res.finalScore : "Belum tepat. Kunci yang diharapkan: " + expected;
         root.appendChild(feedback);
-        if (window.Kabiru) {
-          window.Kabiru.submitScore(sc);
-          window.Kabiru.complete();
-        }
       };
       root.appendChild(fBtn);
       return;
@@ -562,14 +700,20 @@ h2 {
     var doneBtn = document.createElement("button");
     doneBtn.className = "btn-submit";
     doneBtn.textContent = "Simulasikan Selesai & Kirim Skor (" + limitScore + ")";
-    doneBtn.onclick = function () {
+    doneBtn.onclick = async function () {
+      playSfx("correctSfx");
+      var res = window.Kabiru
+        ? await window.Kabiru.complete({
+            rawScore: 3,
+            rawMax: 3,
+            unit: "stars",
+            durationSeconds: Math.max(1, Math.round((Date.now() - startedAtMs) / 1000)),
+            answers: {}
+          })
+        : { finalScore: limitScore };
       feedback.className = "feedback ok";
-      feedback.textContent = "Event kabiru:score (" + limitScore + ") & kabiru:complete berhasil dikirim ke host!";
+      feedback.textContent = "Hasil kabiru:result diterima! Skor Akhir: " + res.finalScore;
       root.appendChild(feedback);
-      if (window.Kabiru) {
-        window.Kabiru.submitScore(limitScore);
-        window.Kabiru.complete();
-      }
     };
     root.appendChild(doneBtn);
   }
@@ -578,6 +722,11 @@ h2 {
     window.Kabiru.onInit(function (payload) {
       mountGame(payload.config, payload.maxScore);
     });
+    if (typeof window.Kabiru.onConfigUpdate === "function") {
+      window.Kabiru.onConfigUpdate(function (payload) {
+        mountGame(payload.config, payload.maxScore);
+      });
+    }
   } else {
     mountGame(window.__KABIRU_INITIAL_CONFIG__ || {}, 100);
   }
