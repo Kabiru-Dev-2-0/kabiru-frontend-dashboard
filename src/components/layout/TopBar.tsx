@@ -1,14 +1,7 @@
 "use client";
 
 import Image from "next/image";
-import { Encode_Sans } from "next/font/google";
 import { ChevronDown, Code2 } from "lucide-react";
-
-const encodeSans = Encode_Sans({
-  subsets: ["latin"],
-  weight: ["400", "600"],
-  display: "swap",
-});
 
 export interface TopBarUserProps {
   name?: string;
@@ -20,7 +13,7 @@ export default function TopBar({
   name = "Achmad Soewardi",
 }: TopBarUserProps) {
   return (
-    <header className={`${encodeSans.className} flex h-[72px] w-full items-center justify-between gap-5 border-b border-[#e8e8e8] bg-white px-[28px] py-4`}>
+    <header className="font-encode flex h-[72px] w-full items-center justify-between gap-5 border-b border-[#e8e8e8] bg-white px-[28px] py-4">
       {/* Status Workspace Kiri */}
       <div className="flex items-center gap-3">
         <span className="inline-flex items-center gap-1.5 rounded-full border border-[#277BC0]/30 bg-[#E9F2F9] px-3 py-1 font-sans text-xs font-semibold text-[#277BC0]">

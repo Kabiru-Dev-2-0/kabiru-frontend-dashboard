@@ -1,4 +1,3 @@
-@import url("https://fonts.googleapis.com/css2?family=Encode+Sans:wght@400;500;600;700&display=swap");
 @import "tailwindcss";
 @import "tw-animate-css";
 @import "../styles/variables.css";
@@ -75,6 +74,7 @@
   /* Font Family */
   --font-sans: var(--font-family-sans);
   --font-mono: var(--font-geist-mono);
+  --font-encode: var(--font-encode-sans);
 
   /* Font Size */
   --text-display-1: var(--font-size-display-1);

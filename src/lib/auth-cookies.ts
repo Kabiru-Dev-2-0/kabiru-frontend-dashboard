@@ -37,7 +37,7 @@ export function setAuthCookies(response: NextResponse, tokens: CookieTokenPair, 
 export function setDemoSessionCookie(response: NextResponse, sessionUser: DashboardSessionUser): void {
   response.cookies.delete(ACCESS_COOKIE_NAME);
   response.cookies.delete(REFRESH_COOKIE_NAME);
-  response.cookies.set(SESSION_META_COOKIE_NAME, JSON.stringify(sessionUser), getCookieBaseOptions(60 * 60 * 12));
+  response.cookies.set(SESSION_META_COOKIE_NAME, JSON.stringify(sessionUser), getCookieBaseOptions(REFRESH_TOKEN_MAX_AGE));
 }
 
 export function updateSessionMetaCookie(response: NextResponse, sessionUser: DashboardSessionUser): void {

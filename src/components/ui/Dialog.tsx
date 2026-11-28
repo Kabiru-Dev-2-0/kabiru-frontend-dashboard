@@ -126,7 +126,7 @@ export default function Dialog({
         <div className={["flex flex-col gap-5", contentClassName].join(" ")}>
           <div className="flex flex-col gap-1">
             <div className="flex items-start justify-between gap-4">
-              <h2 id={titleId} className="m-0 font-['Encode_Sans'] text-xl font-semibold leading-8 text-[#3A3F48]">
+              <h2 id={titleId} className="font-encode m-0 text-xl font-semibold leading-8 text-[#3A3F48]">
                 {title}
               </h2>
 

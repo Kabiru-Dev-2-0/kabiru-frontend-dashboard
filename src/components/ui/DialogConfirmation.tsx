@@ -111,7 +111,7 @@ export default function DialogConfirmation({
         style={{ maxWidth: width }}
       >
         <div className="flex flex-col gap-2">
-          <h2 id={titleId} className="m-0 font-['Encode_Sans'] text-xl font-semibold leading-8 text-[#3A3F48]">
+          <h2 id={titleId} className="font-encode m-0 text-xl font-semibold leading-8 text-[#3A3F48]">
             {title}
           </h2>
 

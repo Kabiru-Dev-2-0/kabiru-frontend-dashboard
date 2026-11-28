@@ -56,7 +56,7 @@ function SidebarMenu({ item, pathname, onLogout }: { item: DashboardMenuItem; pa
   const className = [
     "group flex h-12 w-full items-center justify-between gap-2 rounded-lg px-5",
     "whitespace-nowrap no-underline",
-    "font-['Encode_Sans'] text-lg font-medium leading-7",
+    "font-encode text-lg font-medium leading-7",
     "transition-colors duration-150",
     "focus-visible:outline-2 focus-visible:outline-offset-2",
     "focus-visible:outline-[#5295CD]",

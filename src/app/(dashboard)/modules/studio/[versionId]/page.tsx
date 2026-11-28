@@ -1,9 +1,9 @@
 "use client";
 
 import * as React from "react";
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useParams, useSearchParams } from "next/navigation";
-import Editor from "@monaco-editor/react";
 import {
   ArrowLeft,
   Check,
@@ -58,6 +58,15 @@ import {
   type GameTemplateDetailDto,
 } from "@/types/game";
 import type { AssetDetailDto } from "@/types/learning";
+
+const MonacoCodeEditor = dynamic(() => import("@monaco-editor/react"), {
+  ssr: false,
+  loading: () => (
+    <div className="flex h-[580px] items-center justify-center bg-[#1E1E1E] font-mono text-xs text-[#9CA3AF]">
+      Memuat Monaco Code Editor...
+    </div>
+  ),
+});
 
 function inferMimeType(relativePath: string): string {
   const lower = relativePath.toLowerCase();
@@ -883,7 +892,7 @@ function StudioWorkspaceContent() {
         )}
 
         {activeFile ? (
-          <Editor
+          <MonacoCodeEditor
             height="580px"
             path={activeFile.relativePath}
             language={inferMonacoLanguage(activeFile.relativePath)}

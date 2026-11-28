@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { Sora, Geist_Mono } from "next/font/google";
+import { Encode_Sans, Geist_Mono, Sora } from "next/font/google";
 import "./globals.css";
 
 const sora = Sora({
@@ -11,6 +11,14 @@ const sora = Sora({
 const geistMono = Geist_Mono({
   variable: "--font-geist-mono",
   subsets: ["latin"],
+  display: "swap",
+});
+
+const encodeSans = Encode_Sans({
+  variable: "--font-encode-sans",
+  subsets: ["latin"],
+  weight: ["400", "500", "600", "700"],
+  display: "swap",
 });
 
 export const metadata: Metadata = {
@@ -20,7 +28,7 @@ export const metadata: Metadata = {
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="id" className={`${sora.variable} ${geistMono.variable} h-full antialiased`}>
+    <html lang="id" className={`${sora.variable} ${geistMono.variable} ${encodeSans.variable} h-full antialiased`}>
       <body className="flex min-h-full flex-col">{children}</body>
     </html>
   );
