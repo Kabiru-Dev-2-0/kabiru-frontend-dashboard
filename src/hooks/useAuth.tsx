@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { usePathname, useRouter } from "next/navigation";
+import { useRouter } from "next/navigation";
 import { apiFetch, ApiClientError } from "@/lib/api-client";
 import type { AuthorRole, DashboardSessionUser } from "@/types/auth";
 
@@ -29,7 +29,6 @@ export function AuthProvider({
   requireAuth?: boolean;
 }) {
   const router = useRouter();
-  const pathname = usePathname();
 
   const [user, setUser] = React.useState<DashboardSessionUser | null>(null);
   const [isLoading, setIsLoading] = React.useState(true);
@@ -70,7 +69,8 @@ export function AuthProvider({
         setIsLoading(false);
 
         if (!resolvedUser && requireAuth) {
-          router.replace(`/login?redirect=${encodeURIComponent(pathname || "/dashboard")}`);
+          const currentPath = typeof window !== "undefined" ? window.location.pathname : "/dashboard";
+          router.replace(`/login?redirect=${encodeURIComponent(currentPath || "/dashboard")}`);
         }
       })
       .catch(() => {
@@ -79,14 +79,15 @@ export function AuthProvider({
         setIsLoading(false);
 
         if (requireAuth) {
-          router.replace(`/login?redirect=${encodeURIComponent(pathname || "/dashboard")}`);
+          const currentPath = typeof window !== "undefined" ? window.location.pathname : "/dashboard";
+          router.replace(`/login?redirect=${encodeURIComponent(currentPath || "/dashboard")}`);
         }
       });
 
     return () => {
       active = false;
     };
-  }, [requireAuth, pathname, router]);
+  }, [requireAuth, router]);
 
   const logout = React.useCallback(async () => {
     try {

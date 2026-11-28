@@ -268,26 +268,32 @@ export async function proxyAuthenticatedGateway(
 ): Promise<NextResponse> {
   const { accessToken, refreshToken, sessionMeta } = await readAuthCookies();
 
-  if (sessionMeta?.isSimulated) {
-    return buildErrorJson(
-      503,
-      "SIMULATED_OFFLINE_SESSION",
-      "Anda sedang berada di Mode Simulasi Offline tanpa backend. Masuk dengan akun backend aktif untuk melakukan sinkronisasi ke server.",
-    );
-  }
-
   let activeToken = accessToken;
   let refreshedSession: { tokens: AuthSuccessResponse; sessionUser: DashboardSessionUser } | null = null;
 
+  // Jika sesi berasal dari tombol "Simulasi Guru/Dev/Admin", tetap teruskan ke localhost:3000/v1
+  // menggunakan header dev actor (x-dev-role & x-dev-user-id) yang didukung API Gateway!
+  const devHeaders: Record<string, string> | undefined = sessionMeta?.isSimulated
+    ? {
+        "x-dev-role": sessionMeta.role,
+        "x-dev-user-id":
+          sessionMeta.role === "admin"
+            ? "00000000-0000-4000-8000-000000000002"
+            : sessionMeta.role === "developer"
+              ? "00000000-0000-4000-8000-000000000003"
+              : "00000000-0000-4000-8000-000000000001",
+      }
+    : undefined;
+
   // Jika access token kedaluwarsa/hilang dari cookie namun refresh token masih valid
-  if (!activeToken && refreshToken) {
+  if (!activeToken && refreshToken && !sessionMeta?.isSimulated) {
     refreshedSession = await refreshAccessTokenPair(refreshToken, sessionMeta);
     if (refreshedSession) {
       activeToken = refreshedSession.tokens.accessToken;
     }
   }
 
-  if (!activeToken && !options.allowAnonymous) {
+  if (!activeToken && !sessionMeta?.isSimulated && !options.allowAnonymous) {
     return buildErrorJson(401, "UNAUTHENTICATED", "Sesi login tidak ditemukan atau telah kedaluwarsa. Silakan login kembali.");
   }
 
@@ -295,6 +301,7 @@ export async function proxyAuthenticatedGateway(
     method: options.method ?? "GET",
     body: options.body,
     accessToken: activeToken,
+    headers: devHeaders,
   });
 
   // Auto-refresh sekali apabila gateway mengembalikan 401 dan refresh token tersedia

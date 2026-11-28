@@ -1,64 +1,61 @@
 "use client";
 
-import Link from "next/link";
+import * as React from "react";
+import { usePathname } from "next/navigation";
 import { ShieldAlert } from "lucide-react";
 import Sidebar from "@/components/layout/Sidebar";
 import TopBar from "@/components/layout/TopBar";
 import { AuthProvider, useAuth } from "@/hooks/useAuth";
 
-function DashboardShellContent({ children }: { children: React.ReactNode }) {
+function DashboardShellInner({ children }: { children: React.ReactNode }) {
   const { user, isLoading, logout } = useAuth();
-
-  if (isLoading) {
-    return (
-      <div className="flex min-h-screen items-center justify-center bg-[#F0F1F3]/40 p-6">
-        <div className="flex flex-col items-center gap-3 rounded-xl border border-[#E8E8E8] bg-white px-8 py-6 text-center shadow-xs">
-          <div className="h-7 w-7 animate-spin rounded-full border-[3px] border-[#E9F2F9] border-t-[#277BC0]" />
-          <p className="text-sm font-semibold text-[#11181C]">Memverifikasi sesi Dashboard Kabiru...</p>
-          <p className="text-xs text-[#606876]">Mengecek hak akses Guru / Developer / Admin melalui BFF Proxy</p>
-        </div>
-      </div>
-    );
-  }
-
-  if (!user) {
-    return (
-      <div className="flex min-h-screen items-center justify-center bg-[#F0F1F3]/40 p-6">
-        <div className="flex max-w-md flex-col items-center gap-3 rounded-xl border border-[#E8E8E8] bg-white px-8 py-6 text-center">
-          <p className="text-sm font-semibold text-[#11181C]">Sesi tidak aktif — mengalihkan ke halaman Login...</p>
-          <Link href="/login" className="text-xs font-semibold text-[#277BC0] underline">
-            Klik di sini jika tidak dialihkan otomatis
-          </Link>
-        </div>
-      </div>
-    );
-  }
+  const pathname = usePathname();
+  const isStudioFullscreen = pathname.startsWith("/modules/studio/");
 
   return (
     <div className="min-h-screen bg-[#F0F1F3]/40">
-      <Sidebar onLogout={logout} />
+      {!isStudioFullscreen && <Sidebar onLogout={logout} />}
 
-      <div className="ml-[306px] min-h-screen">
-        <div className="fixed left-[306px] right-0 top-0 z-40">
-          <TopBar name={user.fullName} role={user.role} />
+      <div className={isStudioFullscreen ? "min-h-screen" : "ml-[306px] min-h-screen"}>
+        <div
+          className={
+            isStudioFullscreen
+              ? "fixed left-0 right-0 top-0 z-40"
+              : "fixed left-[306px] right-0 top-0 z-40"
+          }
+        >
+          <TopBar name={user?.fullName ?? "Memuat Sesi..."} role={user?.role ?? "teacher"} />
         </div>
 
-        <main className="mt-[72px] h-full overflow-y-auto p-10">
-          {user.isSimulated && (
-            <div className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#B57E00]/40 bg-[#FFF7E6] px-4 py-3 text-xs text-[#7D5700]">
+        <main
+          className={
+            isStudioFullscreen
+              ? "mt-[72px] h-full overflow-y-auto px-6 py-5"
+              : "mt-[72px] h-full overflow-y-auto p-10"
+          }
+        >
+          {isLoading && (
+            <div className="mb-4 flex items-center gap-2.5 rounded-xl border border-[#E8E8E8] bg-white px-4 py-3 text-xs text-[#606876]">
+              <div className="h-4 w-4 animate-spin rounded-full border-2 border-[#E9F2F9] border-t-[#277BC0]" />
+              <span>Memverifikasi sesi Dashboard Kabiru ke BFF Proxy...</span>
+            </div>
+          )}
+
+          {user?.isSimulated && !isStudioFullscreen && (
+            <div className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#277BC0]/30 bg-[#E9F2F9] px-4 py-3 text-xs text-[#1C5788]">
               <div className="flex items-center gap-2.5">
-                <ShieldAlert size={18} className="shrink-0 text-[#B57E00]" aria-hidden="true" />
+                <ShieldAlert size={18} className="shrink-0 text-[#277BC0]" aria-hidden="true" />
                 <span>
-                  <strong>Mode Simulasi Offline ({user.role.toUpperCase()}):</strong> Anda sedang meninjau UI tanpa koneksi ke API Gateway backend (
-                  <code>localhost:3000/v1</code>). Perubahan tidak tersimpan ke database.
+                  <strong>Sesi Dev Actor ({user.role.toUpperCase()}):</strong> Terhubung ke API Gateway (
+                  <code>localhost:3000/v1</code>) menggunakan header <code>x-dev-role: {user.role}</code>.
                 </span>
               </div>
               <button
                 type="button"
                 onClick={logout}
-                className="cursor-pointer rounded-md border border-[#B57E00]/40 bg-white px-2.5 py-1 font-semibold text-[#7D5700] transition-colors hover:bg-[#FFF0CC]"
+                className="cursor-pointer rounded-md border border-[#277BC0]/40 bg-white px-2.5 py-1 font-semibold text-[#1C5788] transition-colors hover:bg-[#D5E8F7]"
               >
-                Keluar Simulasi
+                Ganti Akun
               </button>
             </div>
           )}
@@ -73,7 +70,9 @@ function DashboardShellContent({ children }: { children: React.ReactNode }) {
 export default function DashboardShell({ children }: { children: React.ReactNode }) {
   return (
     <AuthProvider requireAuth={true}>
-      <DashboardShellContent>{children}</DashboardShellContent>
+      <React.Suspense fallback={<div className="min-h-screen bg-[#F0F1F3]/40" />}>
+        <DashboardShellInner>{children}</DashboardShellInner>
+      </React.Suspense>
     </AuthProvider>
   );
 }

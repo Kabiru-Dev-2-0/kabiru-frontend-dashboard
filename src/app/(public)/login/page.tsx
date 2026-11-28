@@ -244,6 +244,33 @@ function LoginPageContent() {
                     {isSubmitting ? "Memproses Autentikasi..." : "Masuk ke Dashboard"}
                   </Button>
                 </div>
+
+                {/* Quick-Fill Akun Seed Backend (password123) */}
+                <div className="rounded-lg border border-[#E8E8E8] bg-[#FAFCFF] p-3">
+                  <p className="mb-2 text-[11px] font-semibold text-[#606876]">
+                    Isi Cepat Akun Seed Backend (<code>password123</code>):
+                  </p>
+                  <div className="grid grid-cols-3 gap-1.5">
+                    {[
+                      { label: "Guru", email: "guru@kabiru.id" },
+                      { label: "Developer", email: "dev@kabiru.id" },
+                      { label: "Admin", email: "admin@kabiru.id" },
+                    ].map((seed) => (
+                      <button
+                        key={seed.email}
+                        type="button"
+                        onClick={() => {
+                          clearErrors();
+                          setLoginEmail(seed.email);
+                          setLoginPassword("password123");
+                        }}
+                        className="cursor-pointer rounded-md border border-[#D1D3D8] bg-white px-2 py-1 text-[11px] font-semibold text-[#277BC0] transition-colors hover:border-[#277BC0] hover:bg-[#E9F2F9]"
+                      >
+                        {seed.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
               </form>
             </TabsContent>
 

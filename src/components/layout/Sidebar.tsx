@@ -33,7 +33,6 @@ const mainMenus: DashboardMenuItem[] = [
     label: "Kurikulum SMA",
     href: "/kurikulum",
     icon: "/icons/belajar.svg",
-    badgeText: "Segera Hadir",
   },
 ];
 
