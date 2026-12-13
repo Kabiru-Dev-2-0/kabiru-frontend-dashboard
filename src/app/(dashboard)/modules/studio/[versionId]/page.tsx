@@ -215,6 +215,7 @@ function StudioWorkspaceContent() {
   const [activeFilePath, setActiveFilePath] = React.useState<string>("index.html");
   const [isExplorerOpen, setIsExplorerOpen] = React.useState<boolean>(true);
   const [previewReloadTick, setPreviewReloadTick] = React.useState<number>(0);
+  const [isPreviewFullscreen, setIsPreviewFullscreen] = React.useState<boolean>(false);
 
   // Panel Upload Asset Pendukung (Mode Custom)
   const [supportAssets, setSupportAssets] = React.useState<AssetDetailDto[]>([]);
@@ -1264,8 +1265,14 @@ function StudioWorkspaceContent() {
           </Card>
         </div>
 
-        {/* PANEL KANAN: Live Iframe Sandbox Preview + Event Bridge Console (5 kolom, Sticky) */}
-        <div className="lg:sticky lg:top-[88px] lg:col-span-5">
+        {/* PANEL KANAN: Live Iframe Sandbox Preview + Event Bridge Console (5 kolom, Sticky saat normal, z-[120] saat fullscreen) */}
+        <div
+          className={
+            isPreviewFullscreen
+              ? "relative z-[120] lg:col-span-5"
+              : "lg:sticky lg:top-[88px] lg:col-span-5"
+          }
+        >
           <SandboxPreviewPlayer
             title={`Sandbox: ${versionDetail.moduleSlug} (v${versionDetail.version})`}
             versionKey={`${versionId}-${previewReloadTick}`}
@@ -1277,6 +1284,7 @@ function StudioWorkspaceContent() {
             maxScore={maxScore}
             height={470}
             showEventLog
+            onFullscreenChange={setIsPreviewFullscreen}
           />
         </div>
       </div>

@@ -189,8 +189,11 @@ export default function DashboardPage() {
                   <Link href={`/modules/${mod.id}`} className="no-underline">
                     <Button variant="primary-outline">Detail Versi</Button>
                   </Link>
-                  {mod.publishedVersionId && (
-                    <Link href={`/modules/studio/${mod.publishedVersionId}`} className="no-underline">
+                  {(mod.latestVersionId ?? mod.publishedVersionId) && (
+                    <Link
+                      href={`/modules/studio/${mod.latestVersionId ?? mod.publishedVersionId}`}
+                      className="no-underline"
+                    >
                       <Button variant="primary" rightIcon={<ArrowRight size={14} />}>
                         Buka Studio
                       </Button>

@@ -7,8 +7,8 @@ import {
   DemoLoginSchema,
   isAuthorRole,
   LoginFormSchema,
-  type AuthSuccessResponse,
   type DashboardSessionUser,
+  type LoginGatewayResponse,
   type UserProfileResponse,
 } from "@/types/auth";
 
@@ -66,10 +66,25 @@ export async function POST(request: NextRequest) {
     return NextResponse.json(err.body, { status: err.status });
   }
 
-  const envelope = normalizeGatewayEnvelope<AuthSuccessResponse>(loginRes.json, requestId);
+  const envelope = normalizeGatewayEnvelope<LoginGatewayResponse>(loginRes.json, requestId);
   const authData = envelope.data;
 
-  if (!authData?.accessToken || !authData?.refreshToken) {
+  // Login 2-Tahap MFA: belum menerbitkan httpOnly cookie sebelum OTP diverifikasi
+  if (authData && "mfaRequired" in authData && authData.mfaRequired && authData.mfaToken) {
+    return NextResponse.json(
+      {
+        data: {
+          mfaRequired: true,
+          mfaToken: authData.mfaToken,
+          expiresIn: authData.expiresIn,
+        },
+        meta: { requestId },
+      },
+      { status: 200 },
+    );
+  }
+
+  if (!authData || !("accessToken" in authData) || !authData.accessToken || !authData.refreshToken) {
     return buildErrorJson(502, "GATEWAY_ERROR", "Respons login dari API Gateway tidak lengkap.", undefined, requestId);
   }
 

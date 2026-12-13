@@ -71,30 +71,51 @@ export default function Dialog({
   const dialogRef = useRef<HTMLDivElement>(null);
   const closeButtonRef = useRef<HTMLButtonElement>(null);
 
+  const onCloseRef = useRef(onClose);
+  useEffect(() => {
+    onCloseRef.current = onClose;
+  }, [onClose]);
+
+  // 1. Scroll lock & initial focus: hanya jalan sekali saat dialog dibuka (`open` berubah),
+  // tidak re-run saat parent re-render ketika user mengetik di input field.
   useEffect(() => {
     if (!open) return;
 
     const previousOverflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
 
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape" && closeOnEscape && !isLoading) {
-        onClose();
-      }
-    };
-
-    document.addEventListener("keydown", handleKeyDown);
-
     const focusFrame = requestAnimationFrame(() => {
-      closeButtonRef.current?.focus();
+      const firstInput = dialogRef.current?.querySelector<HTMLElement>(
+        'input:not([disabled]), select:not([disabled]), textarea:not([disabled])',
+      );
+      if (firstInput) {
+        firstInput.focus();
+      } else {
+        closeButtonRef.current?.focus();
+      }
     });
 
     return () => {
       cancelAnimationFrame(focusFrame);
-      document.removeEventListener("keydown", handleKeyDown);
       document.body.style.overflow = previousOverflow;
     };
-  }, [open, closeOnEscape, isLoading, onClose]);
+  }, [open]);
+
+  // 2. Escape key listener terpisah agar tidak memicu ulang focus management.
+  useEffect(() => {
+    if (!open) return;
+
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape" && closeOnEscape && !isLoading) {
+        onCloseRef.current();
+      }
+    };
+
+    document.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [open, closeOnEscape, isLoading]);
 
   if (!open) return null;
 

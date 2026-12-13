@@ -228,18 +228,15 @@ export default function ModulesManagementPage() {
       align: "right",
       width: "25%",
       render: (row) => {
-        const studioTargetId =
-          row.publishedVersionId ??
-          (row.id === "11111111-1111-4111-8111-111111111705"
-            ? "11111111-1111-4111-8111-111111111706"
-            : row.id);
+        const studioVersionId = row.latestVersionId ?? row.publishedVersionId;
+        const studioHref = studioVersionId ? `/modules/studio/${studioVersionId}` : `/modules/${row.id}`;
 
         return (
           <div className="inline-flex items-center justify-end gap-2">
             <Link href={`/modules/${row.id}`} className="no-underline">
               <Button variant="primary-outline">Versi</Button>
             </Link>
-            <Link href={`/modules/studio/${studioTargetId}`} className="no-underline">
+            <Link href={studioHref} className="no-underline">
               <Button variant="primary" rightIcon={<ExternalLink size={13} />}>
                 Studio
               </Button>

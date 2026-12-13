@@ -13,6 +13,7 @@ export interface InputFieldProps extends Omit<React.InputHTMLAttributes<HTMLInpu
   errorMessage?: string;
   icon?: React.ReactNode;
   iconPosition?: InputIconPosition;
+  rightElement?: React.ReactNode;
   containerClassName?: string;
   labelClassName?: string;
   messageClassName?: string;
@@ -27,6 +28,7 @@ export function InputField({
   errorMessage,
   icon,
   iconPosition = "none",
+  rightElement,
   containerClassName = "",
   labelClassName = "",
   messageClassName = "",
@@ -107,6 +109,8 @@ export function InputField({
             .filter(Boolean)
             .join(" ")}
         />
+
+        {rightElement && <div className="flex shrink-0 items-center">{rightElement}</div>}
 
         {iconPosition === "right" && (
           <span className={["flex h-[18px] w-[18px] shrink-0 items-center justify-center text-[#606876]", isDisabled ? "opacity-60" : ""].join(" ")} aria-hidden="true">

@@ -14,9 +14,9 @@ function DashboardShellInner({ children }: { children: React.ReactNode }) {
 
   return (
     <div className="min-h-screen bg-[#F0F1F3]/40">
-      {!isStudioFullscreen && <Sidebar onLogout={logout} />}
+      {!isStudioFullscreen && <Sidebar onLogout={logout} role={user?.role} />}
 
-      <div className={isStudioFullscreen ? "min-h-screen" : "ml-[306px] min-h-screen"}>
+      <div className={isStudioFullscreen ? "min-h-screen pt-[72px]" : "ml-[306px] min-h-screen pt-[72px]"}>
         <div
           className={
             isStudioFullscreen
@@ -30,8 +30,8 @@ function DashboardShellInner({ children }: { children: React.ReactNode }) {
         <main
           className={
             isStudioFullscreen
-              ? "mt-[72px] h-full overflow-y-auto px-6 py-5"
-              : "mt-[72px] h-full overflow-y-auto p-10"
+              ? "h-full overflow-y-auto px-6 py-5"
+              : "h-full overflow-y-auto p-10"
           }
         >
           {isLoading && (
@@ -60,19 +60,25 @@ function DashboardShellInner({ children }: { children: React.ReactNode }) {
             </div>
           )}
 
-          {children}
+          <React.Suspense fallback={<div className="min-h-[240px]" />}>
+            {children}
+          </React.Suspense>
         </main>
       </div>
     </div>
   );
 }
 
-export default function DashboardShell({ children }: { children: React.ReactNode }) {
+export default function DashboardShell({
+  children,
+  initialUser = null,
+}: {
+  children: React.ReactNode;
+  initialUser?: import("@/types/auth").DashboardSessionUser | null;
+}) {
   return (
-    <AuthProvider requireAuth={true}>
-      <React.Suspense fallback={<div className="min-h-screen bg-[#F0F1F3]/40" />}>
-        <DashboardShellInner>{children}</DashboardShellInner>
-      </React.Suspense>
+    <AuthProvider requireAuth={true} initialUser={initialUser}>
+      <DashboardShellInner>{children}</DashboardShellInner>
     </AuthProvider>
   );
 }
