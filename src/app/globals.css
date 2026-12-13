@@ -1,4 +1,3 @@
-@import url("https://fonts.googleapis.com/css2?family=Encode+Sans:wght@400;500;600;700&display=swap");
 @import "tailwindcss";
 @import "tw-animate-css";
 @import "../styles/variables.css";
@@ -75,6 +74,7 @@
   /* Font Family */
   --font-sans: var(--font-family-sans);
   --font-mono: var(--font-geist-mono);
+  --font-encode: var(--font-encode-sans);
 
   /* Font Size */
   --text-display-1: var(--font-size-display-1);
@@ -90,4 +90,20 @@ body {
   background: var(--background);
   color: var(--foreground);
   font-family: var(--font-family-sans, "Sora"), sans-serif;
+}
+
+/* Override latar biru bawaan Chrome/Safari saat autofill agar menyatu dengan InputField */
+input:-webkit-autofill,
+input:-webkit-autofill:hover,
+input:-webkit-autofill:focus,
+input:-webkit-autofill:active {
+  -webkit-box-shadow: 0 0 0 1000px #ffffff inset;
+  -webkit-text-fill-color: #3a3f48;
+  caret-color: #3a3f48;
+  transition: background-color 9999s ease-in-out 0s;
+}
+
+input:disabled:-webkit-autofill {
+  -webkit-box-shadow: 0 0 0 1000px #f0f1f3 inset;
+  -webkit-text-fill-color: #888e9b;
 }

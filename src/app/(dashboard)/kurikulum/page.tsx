@@ -41,7 +41,7 @@ import {
   MOCK_TOPICS,
 } from "@/data/mock-studio";
 import { apiFetch, ApiClientError } from "@/lib/api-client";
-import type { GameModuleListItemDto } from "@/types/game";
+import type { GameModuleListItemDto, GamePlayerPayloadDto } from "@/types/game";
 import {
   CreateMaterialSchema,
   CreateTestSchema,
@@ -89,7 +89,9 @@ function KurikulumIntegrationContent() {
   const [badges, setBadges] = React.useState<BadgeCatalogItemDto[]>(MOCK_BADGES);
 
   const [revealedHints, setRevealedHints] = React.useState<Record<string, string>>({});
-  const [previewVersionId, setPreviewVersionId] = React.useState<string | null>(null);
+  const [previewTarget, setPreviewTarget] = React.useState<{ versionId: string; testId?: string } | null>(null);
+  const [playerMode, setPlayerMode] = React.useState<"preview" | "student-play">("preview");
+  const [livePlayerPayload, setLivePlayerPayload] = React.useState<GamePlayerPayloadDto | null>(null);
   const [feedback, setFeedback] = React.useState<{ type: "success" | "fail"; message: string } | null>(null);
 
   // Modal Buat Topik Baru
@@ -538,9 +540,29 @@ function KurikulumIntegrationContent() {
     return opts;
   }, [modules]);
 
+  React.useEffect(() => {
+    if (!previewTarget?.versionId) {
+      setLivePlayerPayload(null);
+      return;
+    }
+    let active = true;
+    apiFetch<GamePlayerPayloadDto>(`/api/game/player/${previewTarget.versionId}`)
+      .then((res) => {
+        if (active && res.data) {
+          setLivePlayerPayload(res.data);
+        }
+      })
+      .catch(() => {
+        if (active) setLivePlayerPayload(null);
+      });
+    return () => {
+      active = false;
+    };
+  }, [previewTarget?.versionId]);
+
   const previewDetail = React.useMemo(
-    () => (previewVersionId ? getMockVersionDetail(previewVersionId) : null),
-    [previewVersionId],
+    () => (previewTarget?.versionId ? getMockVersionDetail(previewTarget.versionId) : null),
+    [previewTarget?.versionId],
   );
   const previewFiles = React.useMemo(
     () => getTemplatePreviewFiles(previewDetail?.templateId ?? "multiple_choice"),
@@ -727,7 +749,10 @@ function KurikulumIntegrationContent() {
                           <Button
                             variant="primary-outline"
                             leftIcon={<Eye size={14} />}
-                            onClick={() => setPreviewVersionId(qz.gameModuleVersionId)}
+                            onClick={() => {
+                              setPlayerMode("preview");
+                              setPreviewTarget({ versionId: qz.gameModuleVersionId!, testId: qz.id });
+                            }}
                           >
                             Uji Runtime Quiz
                           </Button>
@@ -906,7 +931,10 @@ function KurikulumIntegrationContent() {
                         <Button
                           variant="primary-outline"
                           leftIcon={<Eye size={14} />}
-                          onClick={() => setPreviewVersionId(ch.gameModuleVersionId)}
+                          onClick={() => {
+                            setPlayerMode("preview");
+                            setPreviewTarget({ versionId: ch.gameModuleVersionId! });
+                          }}
                         >
                           Preview Game Side Quest
                         </Button>
@@ -1274,24 +1302,66 @@ function KurikulumIntegrationContent() {
 
       {/* Modal Preview Runtime Quiz / Side Quest */}
       <Dialog
-        open={Boolean(previewVersionId)}
-        onClose={() => setPreviewVersionId(null)}
+        open={Boolean(previewTarget)}
+        onClose={() => setPreviewTarget(null)}
         showConfirmButton={false}
         cancelText="Tutup Preview"
-        title={`Runtime Player Quiz: ${previewDetail?.moduleName ?? ""}`}
-        description="Simulasi cara LMS Siswa merender gameModuleVersionId yang tertaut ke Quiz / Side Quest."
-        className="max-w-[760px]"
+        title={`Runtime Player Quiz: ${livePlayerPayload?.moduleName ?? previewDetail?.moduleName ?? ""}`}
+        description="Uji runtime game dalam Mode Preview (simulasi lokal) atau Mode Siswa (POST /v1/progress/submissions + EXP)."
+        className="max-w-[780px]"
       >
-        {previewDetail && (
-          <SandboxPreviewPlayer
-            title={`${previewDetail.moduleSlug} (v${previewDetail.version})`}
-            html={previewFiles.html}
-            css={previewFiles.css}
-            js={previewFiles.js}
-            config={previewDetail.config}
-            maxScore={100}
-            height={360}
-          />
+        {(livePlayerPayload || previewDetail) && (
+          <div className="space-y-3">
+            {previewTarget?.testId && (
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#E8E8E8] bg-[#FAFCFF] px-3.5 py-2.5">
+                <span className="text-xs font-semibold text-[#3A3F48]">
+                  Mode Eksekusi Host (<code>testId: {previewTarget.testId.slice(0, 8)}...</code>):
+                </span>
+                <div className="flex items-center gap-1.5">
+                  <Button
+                    variant={playerMode === "preview" ? "primary" : "primary-outline"}
+                    onClick={() => setPlayerMode("preview")}
+                  >
+                    Mode Preview (Simulasi)
+                  </Button>
+                  <Button
+                    variant={playerMode === "student-play" ? "success" : "primary-outline"}
+                    onClick={() => setPlayerMode("student-play")}
+                  >
+                    Mode Siswa (Submit Skor &amp; EXP)
+                  </Button>
+                </div>
+              </div>
+            )}
+
+            <SandboxPreviewPlayer
+              title={`${livePlayerPayload?.moduleSlug ?? previewDetail?.moduleSlug} (v${livePlayerPayload?.version ?? previewDetail?.version})`}
+              versionKey={`${previewTarget?.versionId}-${playerMode}-${Boolean(livePlayerPayload)}`}
+              mode={previewTarget?.testId ? playerMode : "preview"}
+              testId={previewTarget?.testId}
+              customResultScreen={Boolean(
+                ((livePlayerPayload?.manifest ?? previewDetail?.manifest) as Record<string, unknown> | null)
+                  ?.custom_result_screen,
+              )}
+              html={previewFiles.html}
+              css={previewFiles.css}
+              js={previewFiles.js}
+              files={
+                livePlayerPayload?.files?.length
+                  ? livePlayerPayload.files.map((f) => ({
+                      relativePath: f.relativePath,
+                      content: f.content ?? "",
+                      mimeType: f.mimeType,
+                      isEntrypoint: f.isEntrypoint,
+                    }))
+                  : undefined
+              }
+              config={livePlayerPayload?.config ?? previewDetail?.config ?? {}}
+              maxScore={livePlayerPayload?.maxScore ?? 100}
+              baseStorageUrl={livePlayerPayload?.baseStorageUrl}
+              height={360}
+            />
+          </div>
         )}
       </Dialog>
     </div>

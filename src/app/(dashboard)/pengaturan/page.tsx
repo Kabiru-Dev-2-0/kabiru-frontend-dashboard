@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { InputField } from "@/components/ui/InputField";
 import { SelectField } from "@/components/ui/SelectField";
+import MfaSecurityCard from "@/components/settings/MfaSecurityCard";
 import { useAuth } from "@/hooks/useAuth";
 import { apiFetch, ApiClientError } from "@/lib/api-client";
 import type { DashboardSessionUser, EducationLevelCode, UserProfileResponse } from "@/types/auth";
@@ -194,6 +195,8 @@ export default function PengaturanPage() {
           </div>
         </form>
       </Card>
+
+      <MfaSecurityCard disabled={Boolean(user?.isSimulated)} />
     </div>
   );
 }

@@ -115,6 +115,22 @@ export interface AssetSummaryDto {
   sizeBytes: number;
 }
 
+export interface AssetDetailDto extends AssetSummaryDto {
+  sha256: string;
+  publicUrl: string;
+  uploadedBy: string | null;
+  createdAt: string;
+}
+
+export interface UploadGameAssetPayloadDto {
+  kind: "image" | "audio";
+  folder: "game-assets";
+  fileName: string;
+  mimeType: string;
+  encoding: "base64";
+  content: string;
+}
+
 export interface EducationLevelItemDto {
   id: string;
   code: EducationLevelCode;

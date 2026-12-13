@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import type { AuthorRole } from "@/types/auth";
 
 export type DashboardMenuItem = {
   label: string;
@@ -36,6 +37,14 @@ const mainMenus: DashboardMenuItem[] = [
   },
 ];
 
+const adminMenus: DashboardMenuItem[] = [
+  {
+    label: "Pengguna",
+    href: "/users",
+    icon: "/icons/avatar.svg",
+  },
+];
+
 const accountMenus: DashboardMenuItem[] = [
   {
     label: "Pengaturan",
@@ -56,7 +65,7 @@ function SidebarMenu({ item, pathname, onLogout }: { item: DashboardMenuItem; pa
   const className = [
     "group flex h-12 w-full items-center justify-between gap-2 rounded-lg px-5",
     "whitespace-nowrap no-underline",
-    "font-['Encode_Sans'] text-lg font-medium leading-7",
+    "font-encode text-lg font-medium leading-7",
     "transition-colors duration-150",
     "focus-visible:outline-2 focus-visible:outline-offset-2",
     "focus-visible:outline-[#5295CD]",
@@ -104,8 +113,15 @@ function SidebarMenu({ item, pathname, onLogout }: { item: DashboardMenuItem; pa
   );
 }
 
-export default function Sidebar({ onLogout }: { onLogout?: () => void }) {
+export default function Sidebar({
+  onLogout,
+  role,
+}: {
+  onLogout?: () => void;
+  role?: AuthorRole;
+}) {
   const pathname = usePathname();
+  const visibleMainMenus = role === "admin" ? [...mainMenus, ...adminMenus] : mainMenus;
 
   return (
     <aside className="box-border fixed left-0 top-0 z-50 flex h-screen w-[306px] shrink-0 flex-col gap-8 border-r border-[#E8E8E8] bg-white p-8">
@@ -118,7 +134,7 @@ export default function Sidebar({ onLogout }: { onLogout?: () => void }) {
       <div className="flex min-h-0 flex-1 flex-col justify-between">
         <nav aria-label="Navigasi utama dashboard">
           <ul className="m-0 flex list-none flex-col gap-[14px] p-0">
-            {mainMenus.map((item) => (
+            {visibleMainMenus.map((item) => (
               <SidebarMenu key={item.href} item={item} pathname={pathname} />
             ))}
           </ul>

@@ -18,20 +18,22 @@ export interface AuthContextValue {
 const AuthContext = React.createContext<AuthContextValue | null>(null);
 
 export function canAuthorCustomModules(role?: AuthorRole | null): boolean {
-  return role === "developer" || role === "admin";
+  return role === "teacher" || role === "developer" || role === "admin";
 }
 
 export function AuthProvider({
   children,
   requireAuth = true,
+  initialUser = null,
 }: {
   children: React.ReactNode;
   requireAuth?: boolean;
+  initialUser?: DashboardSessionUser | null;
 }) {
   const router = useRouter();
 
-  const [user, setUser] = React.useState<DashboardSessionUser | null>(null);
-  const [isLoading, setIsLoading] = React.useState(true);
+  const [user, setUser] = React.useState<DashboardSessionUser | null>(initialUser);
+  const [isLoading, setIsLoading] = React.useState(!initialUser);
 
   const refreshSession = React.useCallback(async (): Promise<DashboardSessionUser | null> => {
     try {
@@ -56,7 +58,9 @@ export function AuthProvider({
 
   React.useEffect(() => {
     let active = true;
-    setIsLoading(true);
+    if (!initialUser) {
+      setIsLoading(true);
+    }
 
     apiFetch<{ user: DashboardSessionUser }>("/api/auth/session", {
       method: "GET",

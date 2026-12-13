@@ -70,6 +70,47 @@ export interface AuthSuccessResponse {
   expiresIn: number;
 }
 
+export interface MfaChallengeResponse {
+  mfaRequired: true;
+  mfaToken: string;
+  expiresIn: number;
+}
+
+export type LoginGatewayResponse = AuthSuccessResponse | MfaChallengeResponse;
+
+export interface MfaSetupResponse {
+  secret: string;
+  otpauthUrl: string;
+}
+
+export interface AdminUserItem {
+  id: string;
+  userId: string;
+  email: string;
+  fullName: string;
+  role: UserRole;
+  phone?: string | null;
+  avatarUrl?: string | null;
+  schoolName?: string | null;
+  educationLevel?: string | null;
+  isActive?: boolean;
+  mfaEnabled?: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface AdminCreateUserResponse {
+  userId: string;
+  email: string;
+  fullName: string;
+  role: UserRole;
+  isActive: boolean;
+  activationRequired: boolean;
+  activationExpiresAt?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
 export interface UserProfileResponse {
   id: string;
   userId: string;
@@ -130,4 +171,40 @@ export const UpdateProfileFormSchema = z.object({
   avatarUrl: z.string().trim().url("Format URL avatar tidak valid").nullable().optional().or(z.literal("")),
   schoolName: z.string().trim().max(150).nullable().optional(),
   educationLevel: z.enum(EDUCATION_LEVEL_CODES).nullable().optional(),
+});
+
+export const ActivateAccountSchema = z
+  .object({
+    token: z.string().trim().min(10, "Token aktivasi tidak valid"),
+    password: z.string().min(8, "Password minimal 8 karakter").max(128, "Password maksimal 128 karakter"),
+    confirmPassword: z.string().min(1, "Konfirmasi password wajib diisi"),
+  })
+  .refine((v) => v.password === v.confirmPassword, {
+    path: ["confirmPassword"],
+    message: "Konfirmasi password tidak cocok",
+  });
+
+export const MfaVerifySchema = z.object({
+  mfaToken: z.string().trim().min(1, "MFA token tidak valid"),
+  code: z.string().trim().regex(/^\d{6}$/, "Kode OTP harus tepat 6 digit angka"),
+  email: z.string().trim().optional(),
+});
+
+export const MfaCodeSchema = z.object({
+  code: z.string().trim().regex(/^\d{6}$/, "Kode OTP harus tepat 6 digit angka"),
+});
+
+export const MfaDisableSchema = z.object({
+  password: z.string().min(1, "Password wajib diisi"),
+  code: z.string().trim().regex(/^\d{6}$/, "Kode OTP harus tepat 6 digit angka"),
+});
+
+export const AdminCreateUserSchema = z.object({
+  fullName: z.string().trim().min(2, "Nama lengkap minimal 2 karakter").max(150, "Nama lengkap maksimal 150 karakter"),
+  email: z.string().trim().min(1, "Email wajib diisi").email("Format email tidak valid"),
+  role: z.enum(AUTHORING_ROLES, {
+    errorMap: () => ({ message: "Role harus teacher, developer, atau admin" }),
+  }),
+  schoolName: z.string().trim().max(150).nullable().optional(),
+  phone: z.string().trim().max(30).nullable().optional(),
 });
