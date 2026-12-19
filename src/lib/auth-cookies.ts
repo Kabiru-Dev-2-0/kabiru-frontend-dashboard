@@ -7,6 +7,11 @@ export const REFRESH_COOKIE_NAME = process.env.AUTH_COOKIE_REFRESH ?? "kabiru_da
 export const SESSION_META_COOKIE_NAME = "kabiru_dash_session";
 
 const IS_PRODUCTION = process.env.NODE_ENV === "production";
+// Default true di production (HTTPS). Set AUTH_COOKIE_SECURE=false sementara bila deploy via HTTP IP langsung.
+const IS_COOKIE_SECURE =
+  process.env.AUTH_COOKIE_SECURE !== undefined
+    ? process.env.AUTH_COOKIE_SECURE === "true"
+    : IS_PRODUCTION;
 const ACCESS_TOKEN_MAX_AGE = 60 * 15; // 15 menit (sinkron dengan JWT auth-service)
 const REFRESH_TOKEN_MAX_AGE = 60 * 60 * 24 * 7; // 7 hari
 
@@ -20,7 +25,7 @@ export function getCookieBaseOptions(maxAge?: number) {
   return {
     httpOnly: true,
     sameSite: "lax" as const,
-    secure: IS_PRODUCTION,
+    secure: IS_COOKIE_SECURE,
     path: "/",
     ...(typeof maxAge === "number" ? { maxAge } : {}),
   };

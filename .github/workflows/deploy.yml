@@ -1,0 +1,151 @@
+name: CI & Deploy FE Dashboard (Standalone + PM2)
+
+on:
+  push:
+    branches: ["main"]
+  pull_request:
+    branches: ["main"]
+  workflow_dispatch:
+
+concurrency:
+  group: fe-dashboard-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  ci-build:
+    name: Lint & Build Standalone Bundle
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: "1.2.0"
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Run ESLint
+        run: bun run lint
+
+      - name: Build Next.js (standalone)
+        env:
+          # Variabel NEXT_PUBLIC_* tertanam saat build untuk CSP img-src/media-src di iframe Studio
+          NEXT_PUBLIC_R2_PUBLIC_DOMAIN: ${{ vars.NEXT_PUBLIC_R2_PUBLIC_DOMAIN || 'https://pub-a544aa0008474d24b74a298d5442c64b.r2.dev' }}
+        run: bun run build
+
+      - name: Package standalone artifact
+        if: github.event_name != 'pull_request'
+        run: |
+          set -euo pipefail
+          cp -r .next/static .next/standalone/.next/static
+          if [ -d public ]; then
+            cp -r public .next/standalone/public
+          fi
+          tar -czf dashboard-standalone.tar.gz -C .next/standalone .
+          ls -lh dashboard-standalone.tar.gz
+
+      - name: Upload standalone artifact
+        if: github.event_name != 'pull_request'
+        uses: actions/upload-artifact@v4
+        with:
+          name: dashboard-standalone
+          path: |
+            dashboard-standalone.tar.gz
+            ecosystem.config.cjs
+          retention-days: 3
+
+  deploy:
+    name: Deploy to VPS (PM2, Zero Build on VPS)
+    needs: ci-build
+    if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download standalone artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: dashboard-standalone
+
+      - name: Upload bundle & PM2 config to VPS
+        uses: appleboy/scp-action@v0.1.7
+        with:
+          host: ${{ secrets.VPS_HOST }}
+          username: ${{ secrets.VPS_USER }}
+          key: ${{ secrets.VPS_SSH_KEY }}
+          port: ${{ secrets.VPS_PORT || 22 }}
+          source: "dashboard-standalone.tar.gz,ecosystem.config.cjs"
+          target: "/home/${{ secrets.VPS_USER }}/kabiru-fe-dashboard"
+
+      - name: Extract, Reload PM2, Smoke Test & Auto-Rollback
+        uses: appleboy/ssh-action@v1.1.0
+        with:
+          host: ${{ secrets.VPS_HOST }}
+          username: ${{ secrets.VPS_USER }}
+          key: ${{ secrets.VPS_SSH_KEY }}
+          port: ${{ secrets.VPS_PORT || 22 }}
+          script_stop: true
+          script: |
+            set -euo pipefail
+            if [ -d "$HOME/.nvm/versions/node" ]; then
+              NODE_BIN="$HOME/.nvm/versions/node/$(ls -1 "$HOME/.nvm/versions/node" | tail -n 1)/bin"
+              export PATH="${NODE_BIN}:$PATH"
+            fi
+            export PATH="$HOME/.local/bin:/usr/local/bin:$PATH"
+
+            APP_DIR="/home/${{ secrets.VPS_USER }}/kabiru-fe-dashboard"
+            NEW_SHA="${{ github.sha }}"
+            RELEASE_DIR="${APP_DIR}/releases/${NEW_SHA}"
+
+            mkdir -p "${APP_DIR}/releases"
+            cd "${APP_DIR}"
+
+            # 1) Simpan target symlink sebelumnya untuk fallback rollback
+            PREV_TARGET=""
+            if [ -L "${APP_DIR}/current" ]; then
+              PREV_TARGET=$(readlink -f "${APP_DIR}/current" || true)
+            fi
+            echo "Previous release: ${PREV_TARGET:-none} | New release: ${NEW_SHA}"
+
+            # 2) Ekstrak hasil build standalone ke folder release baru
+            rm -rf "${RELEASE_DIR}"
+            mkdir -p "${RELEASE_DIR}"
+            tar -xzf "${APP_DIR}/dashboard-standalone.tar.gz" -C "${RELEASE_DIR}"
+            rm -f "${APP_DIR}/dashboard-standalone.tar.gz"
+
+            # 3) Atomic switch symlink current -> release baru
+            ln -sfn "${RELEASE_DIR}" "${APP_DIR}/current"
+
+            # 4) Jalankan / reload PM2 dengan env terbaru dari .env
+            pm2 startOrReload "${APP_DIR}/ecosystem.config.cjs" --update-env
+            pm2 save
+
+            # 5) Smoke test lokal pada port 3002 (auto-rollback jika gagal)
+            echo "Running smoke test on http://127.0.0.1:3002/login ..."
+            HEALTH_OK=false
+            for attempt in {1..10}; do
+              if curl -fsS --max-time 5 http://127.0.0.1:3002/login >/dev/null 2>&1; then
+                HEALTH_OK=true
+                break
+              fi
+              echo "Attempt ${attempt}/10: waiting 2s for Next.js standalone..."
+              sleep 2
+            done
+
+            if [ "${HEALTH_OK}" = "true" ]; then
+              echo "✅ FE Dashboard SHA ${NEW_SHA} aktif dan lolos smoke test!"
+              # Simpan hanya 3 release terakhir agar disk VPS tidak penuh
+              ls -1dt "${APP_DIR}/releases/"* | tail -n +4 | xargs -r rm -rf
+              exit 0
+            fi
+
+            echo "❌ Smoke test GAGAL! Memulai rollback ke release sebelumnya..."
+            pm2 logs kabiru-fe-dashboard --lines 40 --nostream || true
+
+            if [ -n "${PREV_TARGET}" ] && [ -d "${PREV_TARGET}" ]; then
+              ln -sfn "${PREV_TARGET}" "${APP_DIR}/current"
+              pm2 startOrReload "${APP_DIR}/ecosystem.config.cjs" --update-env
+              echo "↩️ Rollback ke ${PREV_TARGET} selesai."
+            fi
+            exit 1
