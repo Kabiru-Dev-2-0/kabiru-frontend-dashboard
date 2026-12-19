@@ -994,9 +994,9 @@ function StudioWorkspaceContent() {
               </Button>
             </>
           ) : (
-            <Link href="/kurikulum" className="no-underline">
+            <Link href="/kurikulum/quiz" className="no-underline">
               <Button variant="primary" leftIcon={<Sparkles size={15} />}>
-                Tautkan ke Quiz / Side Quest SMA
+                Tautkan ke Quiz &amp; Game
               </Button>
             </Link>
           )}

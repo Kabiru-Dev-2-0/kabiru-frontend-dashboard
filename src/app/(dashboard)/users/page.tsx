@@ -3,8 +3,6 @@
 import * as React from "react";
 import {
   Building2,
-  ChevronLeft,
-  ChevronRight,
   Mail,
   RefreshCw,
   Search,
@@ -21,6 +19,7 @@ import { Card } from "@/components/ui/Card";
 import Dialog from "@/components/ui/Dialog";
 import DialogConfirmation from "@/components/ui/DialogConfirmation";
 import { InputField } from "@/components/ui/InputField";
+import { PaginationBar } from "@/components/ui/PaginationBar";
 import { SelectField } from "@/components/ui/SelectField";
 import { useAuth } from "@/hooks/useAuth";
 import { apiFetch, ApiClientError } from "@/lib/api-client";
@@ -32,7 +31,10 @@ import {
   type AuthorRole,
 } from "@/types/auth";
 
-const PAGE_SIZE = 7;
+const TABLE_HEADER_HEIGHT_PX = 40;
+const USER_ROW_HEIGHT_PX = 56;
+const DEFAULT_PAGE_SIZE = 10;
+const MIN_PAGE_SIZE = 5;
 
 function roleBadgeColor(role: string): "primary" | "success" | "warning" | "primary-outline" {
   if (role === "admin") return "primary";
@@ -49,6 +51,8 @@ export default function AdminUsersPage() {
   const [roleFilter, setRoleFilter] = React.useState<string>("all");
   const [searchQuery, setSearchQuery] = React.useState("");
   const [currentPage, setCurrentPage] = React.useState(1);
+  const [pageSize, setPageSize] = React.useState(DEFAULT_PAGE_SIZE);
+  const tableContainerRef = React.useRef<HTMLDivElement | null>(null);
   const [feedback, setFeedback] = React.useState<{ type: "success" | "fail"; message: string } | null>(null);
 
   // Create User Dialog
@@ -86,24 +90,59 @@ export default function AdminUsersPage() {
   }, [roleFilter, searchQuery]);
 
   React.useEffect(() => {
-    setCurrentPage(1);
-  }, [roleFilter, searchQuery]);
+    if (user?.role !== "admin") return;
+    let active = true;
+
+    const params = new URLSearchParams();
+    if (roleFilter !== "all") params.set("role", roleFilter);
+    if (searchQuery.trim()) params.set("search", searchQuery.trim());
+    const qs = params.toString() ? `?${params.toString()}` : "";
+
+    apiFetch<AdminUserItem[]>(`/api/users${qs}`)
+      .then((res) => {
+        if (!active) return;
+        setUsers(Array.isArray(res.data) ? res.data : []);
+      })
+      .catch((error) => {
+        if (!active) return;
+        setFeedback({
+          type: "fail",
+          message: error instanceof Error ? error.message : "Gagal memuat daftar pengguna.",
+        });
+      })
+      .finally(() => {
+        if (active) setIsLoading(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [user?.role, roleFilter, searchQuery]);
 
   React.useEffect(() => {
-    if (user?.role === "admin") {
-      void loadUsers();
-    } else if (!isAuthLoading) {
-      setIsLoading(false);
-    }
-  }, [user?.role, isAuthLoading, loadUsers]);
+    const el = tableContainerRef.current;
+    if (!el || typeof ResizeObserver === "undefined") return;
+
+    const recalcPageSize = () => {
+      const available = el.clientHeight - TABLE_HEADER_HEIGHT_PX;
+      if (available <= 0) return;
+      const rowsFit = Math.max(MIN_PAGE_SIZE, Math.floor(available / USER_ROW_HEIGHT_PX));
+      setPageSize((prev) => (prev === rowsFit ? prev : rowsFit));
+    };
+
+    recalcPageSize();
+    const observer = new ResizeObserver(recalcPageSize);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [isAuthLoading, user?.role]);
 
   const totalItems = users.length;
-  const totalPages = Math.max(1, Math.ceil(totalItems / PAGE_SIZE));
+  const totalPages = Math.max(1, Math.ceil(totalItems / pageSize));
   const safePage = Math.min(currentPage, totalPages);
-  const startIndex = (safePage - 1) * PAGE_SIZE;
-  const paginatedUsers = users.slice(startIndex, startIndex + PAGE_SIZE);
+  const startIndex = (safePage - 1) * pageSize;
+  const paginatedUsers = users.slice(startIndex, startIndex + pageSize);
   const startItem = totalItems === 0 ? 0 : startIndex + 1;
-  const endItem = Math.min(startIndex + PAGE_SIZE, totalItems);
+  const endItem = Math.min(startIndex + pageSize, totalItems);
 
   const handleCreateSubmit = async () => {
     setCreateErrors({});
@@ -260,7 +299,10 @@ export default function AdminUsersPage() {
               label="Cari Pengguna"
               placeholder="Cari nama atau email..."
               value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
+              onChange={(e) => {
+                setSearchQuery(e.target.value);
+                setCurrentPage(1);
+              }}
               icon={<Search size={16} />}
               iconPosition="left"
               fullWidth
@@ -272,7 +314,10 @@ export default function AdminUsersPage() {
               label="Filter Role"
               fullWidth
               value={roleFilter}
-              onChange={(val) => setRoleFilter(val)}
+              onChange={(val) => {
+                setRoleFilter(val);
+                setCurrentPage(1);
+              }}
               options={[
                 { label: "Semua Role", value: "all" },
                 { label: "Admin", value: "admin" },
@@ -284,7 +329,7 @@ export default function AdminUsersPage() {
           </div>
         </div>
 
-        <div className="min-h-0 flex-1 overflow-hidden rounded-xl border border-[#E8E8E8]">
+        <div ref={tableContainerRef} className="min-h-0 flex-1 overflow-y-auto rounded-xl border border-[#E8E8E8]">
           <table className="w-full border-collapse text-left text-sm">
             <thead>
               <tr className="border-b border-[#E8E8E8] bg-[#FAFCFF] text-xs font-semibold uppercase tracking-wide text-[#606876]">
@@ -356,62 +401,15 @@ export default function AdminUsersPage() {
           </table>
         </div>
 
-        <div className="mt-3 flex shrink-0 flex-wrap items-center justify-between gap-3 pt-1">
-          <p className="text-xs text-[#606876]">
-            {totalItems === 0 ? (
-              "Menampilkan 0 pengguna"
-            ) : (
-              <>
-                Menampilkan <strong className="font-semibold text-[#11181C]">{startItem}–{endItem}</strong> dari{" "}
-                <strong className="font-semibold text-[#11181C]">{totalItems}</strong> pengguna
-              </>
-            )}
-          </p>
-
-          {totalPages > 1 && (
-            <nav aria-label="Navigasi halaman pengguna" className="flex items-center gap-1.5">
-              <button
-                type="button"
-                disabled={safePage <= 1}
-                onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
-                className="inline-flex h-8 cursor-pointer items-center gap-1 rounded-lg border border-[#E8E8E8] bg-white px-2.5 text-xs font-medium text-[#11181C] transition-colors hover:bg-[#FAFCFF] disabled:cursor-not-allowed disabled:opacity-45"
-              >
-                <ChevronLeft size={14} aria-hidden="true" />
-                <span>Sebelumnya</span>
-              </button>
-
-              {Array.from({ length: totalPages }, (_, idx) => idx + 1).map((pageNum) => {
-                const isActive = pageNum === safePage;
-                return (
-                  <button
-                    key={pageNum}
-                    type="button"
-                    aria-current={isActive ? "page" : undefined}
-                    onClick={() => setCurrentPage(pageNum)}
-                    className={[
-                      "inline-flex h-8 min-w-8 cursor-pointer items-center justify-center rounded-lg border px-2 text-xs font-semibold transition-colors",
-                      isActive
-                        ? "border-[#277BC0] bg-[#277BC0] text-white"
-                        : "border-[#E8E8E8] bg-white text-[#606876] hover:bg-[#FAFCFF] hover:text-[#11181C]",
-                    ].join(" ")}
-                  >
-                    {pageNum}
-                  </button>
-                );
-              })}
-
-              <button
-                type="button"
-                disabled={safePage >= totalPages}
-                onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
-                className="inline-flex h-8 cursor-pointer items-center gap-1 rounded-lg border border-[#E8E8E8] bg-white px-2.5 text-xs font-medium text-[#11181C] transition-colors hover:bg-[#FAFCFF] disabled:cursor-not-allowed disabled:opacity-45"
-              >
-                <span>Berikutnya</span>
-                <ChevronRight size={14} aria-hidden="true" />
-              </button>
-            </nav>
-          )}
-        </div>
+        <PaginationBar
+          currentPage={safePage}
+          totalPages={totalPages}
+          totalItems={totalItems}
+          startItem={startItem}
+          endItem={endItem}
+          itemLabel="pengguna"
+          onPageChange={setCurrentPage}
+        />
       </Card>
 
       {/* Modal Tambah Akun Baru */}

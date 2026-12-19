@@ -16,12 +16,12 @@ function DashboardShellInner({ children }: { children: React.ReactNode }) {
     <div className="min-h-screen bg-[#F0F1F3]/40">
       {!isStudioFullscreen && <Sidebar onLogout={logout} role={user?.role} />}
 
-      <div className={isStudioFullscreen ? "min-h-screen pt-[72px]" : "ml-[306px] min-h-screen pt-[72px]"}>
+      <div className={isStudioFullscreen ? "min-h-screen pt-[72px]" : "ml-[240px] min-h-screen pt-[72px]"}>
         <div
           className={
             isStudioFullscreen
               ? "fixed left-0 right-0 top-0 z-40"
-              : "fixed left-[306px] right-0 top-0 z-40"
+              : "fixed left-[240px] right-0 top-0 z-40"
           }
         >
           <TopBar name={user?.fullName ?? "Memuat Sesi..."} role={user?.role ?? "teacher"} />

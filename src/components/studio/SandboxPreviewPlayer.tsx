@@ -67,9 +67,10 @@ function generateSessionNonce(): string {
   return `kabiru-nonce-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
 }
 
-export function SandboxPreviewPlayer({
+const emptySubscribe = () => () => {};
+
+function SandboxPreviewPlayerInner({
   title = "Live Iframe Sandbox Preview",
-  versionKey,
   mode = "preview",
   testId,
   customResultScreen = false,
@@ -91,15 +92,19 @@ export function SandboxPreviewPlayer({
   const maxScoreRef = React.useRef<number>(maxScore);
   const latestSubmittedScoreRef = React.useRef<number | null>(null);
 
-  configRef.current = config;
-  maxScoreRef.current = maxScore;
-
-  // Nonce khusus diinisialisasi setelah mount di client agar tidak memicu SSR hydration mismatch pada srcDoc iframe
-  const [sessionNonce, setSessionNonce] = React.useState<string | null>(null);
-
   React.useEffect(() => {
-    setSessionNonce((prev) => prev ?? generateSessionNonce());
-  }, []);
+    configRef.current = config;
+    maxScoreRef.current = maxScore;
+  }, [config, maxScore]);
+
+  // Nonce hanya aktif di client (SSR-safe via useSyncExternalStore tanpa setState di dalam effect)
+  const isClient = React.useSyncExternalStore(
+    emptySubscribe,
+    () => true,
+    () => false,
+  );
+  const [clientNonce, setClientNonce] = React.useState<string>(() => generateSessionNonce());
+  const sessionNonce = isClient ? clientNonce : null;
 
   // Snapshot kode yang saat ini sedang terpasang di srcdoc (agar ketikan di Monaco atau geser warna tidak me-remount iframe)
   const [committedBundle, setCommittedBundle] = React.useState(() => ({
@@ -130,6 +135,10 @@ export function SandboxPreviewPlayer({
 
   const rebuildSrcdocPreview = React.useCallback(() => {
     latestSubmittedScoreRef.current = null;
+    setIsReady(false);
+    setIsCompleted(false);
+    setCurrentScore(null);
+    setRuntimeError(null);
     setLogs([]);
     setLastResult(null);
     setIsResultModalOpen(false);
@@ -142,17 +151,8 @@ export function SandboxPreviewPlayer({
       initialMaxScore: maxScoreRef.current,
       signature: computeBundleSignature(html, css, js, files),
     });
-    setSessionNonce(generateSessionNonce());
+    setClientNonce(generateSessionNonce());
   }, [html, css, js, files]);
-
-  // Jika berpindah versi modul (atau setelah Reset ke Kode Template lewat versionKey), muat ulang srcdoc otomatis
-  const prevVersionKeyRef = React.useRef<string | undefined>(versionKey);
-  React.useEffect(() => {
-    if (prevVersionKeyRef.current !== versionKey) {
-      prevVersionKeyRef.current = versionKey;
-      rebuildSrcdocPreview();
-    }
-  }, [versionKey, rebuildSrcdocPreview]);
 
   React.useEffect(() => {
     onFullscreenChange?.(isFullscreen);
@@ -328,10 +328,6 @@ export function SandboxPreviewPlayer({
     if (!sessionNonce) return;
 
     latestSubmittedScoreRef.current = null;
-    setIsReady(false);
-    setIsCompleted(false);
-    setCurrentScore(null);
-    setRuntimeError(null);
 
     const cleanup = createGameBridge({
       getFrameWindow: () => iframeRef.current?.contentWindow ?? null,
@@ -700,4 +696,8 @@ export function SandboxPreviewPlayer({
       )}
     </div>
   );
+}
+
+export function SandboxPreviewPlayer(props: SandboxPreviewPlayerProps) {
+  return <SandboxPreviewPlayerInner key={props.versionKey ?? "default"} {...props} />;
 }

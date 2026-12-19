@@ -307,7 +307,7 @@ export default function ModuleDetailPage() {
               <h2 className="text-base font-bold text-[#11181C]">Riwayat Versi Modul (Immutable Versioning)</h2>
             </div>
             <p className="mt-0.5 text-xs text-[#606876]">
-              Salin <code>gameModuleVersionId</code> dari versi berstatus <strong>Published</strong> untuk dipasang pada soal Quiz di menu Kurikulum SMA.
+              Salin <code>gameModuleVersionId</code> dari versi berstatus <strong>Published</strong> untuk dipasang pada soal Quiz di menu Kurikulum.
             </p>
           </div>
         </div>

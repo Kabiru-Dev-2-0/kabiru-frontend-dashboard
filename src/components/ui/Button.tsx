@@ -8,6 +8,7 @@ export type ButtonVariant =
   | "success"
   | "error"
   | "warning"
+  | "neutral"
   | "disabled"
   | "primary-outline"
   | "accent-outline"
@@ -16,39 +17,70 @@ export type ButtonVariant =
   | "warning-outline"
   | "disabled-outline";
 
+export type ButtonSize = "sm" | "md" | "lg";
+
 export interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
   variant?: ButtonVariant;
+  size?: ButtonSize;
   leftIcon?: React.ReactNode;
   rightIcon?: React.ReactNode;
   fullWidth?: boolean;
 }
 
-const variantStyles: Record<ButtonVariant, string> = {
-  // Solid variants
-  primary: "bg-primary-default border-primary-hover text-white shadow-[0_6px_0_0_var(--color-primary-hover)] active:shadow-[0_2px_0_0_var(--color-primary-hover)]",
-  accent: "bg-accent-default border-accent-hover text-white shadow-[0_6px_0_0_var(--color-accent-hover)] active:shadow-[0_2px_0_0_var(--color-accent-hover)]",
-  success: "bg-success-default border-success-hover text-white shadow-[0_6px_0_0_var(--color-success-hover)] active:shadow-[0_2px_0_0_var(--color-success-hover)]",
-  error: "bg-error-default border-error-hover text-white shadow-[0_6px_0_0_var(--color-error-hover)] active:shadow-[0_2px_0_0_var(--color-error-hover)]",
-  warning: "bg-warning-default border-warning-hover text-white shadow-[0_6px_0_0_var(--color-warning-hover)] active:shadow-[0_2px_0_0_var(--color-warning-hover)]",
-  disabled: "bg-disabled-default border-disabled-hover text-white shadow-[0_6px_0_0_var(--color-disabled-hover)] cursor-not-allowed opacity-70",
+const sizeStyles: Record<ButtonSize, string> = {
+  sm: "h-8 px-3 text-xs",
+  md: "h-9 px-3.5 text-[13px]",
+  lg: "h-10 px-4 text-sm",
+};
 
-  // Transparent variants
+const variantStyles: Record<ButtonVariant, string> = {
+  // Solid variants — flat minimalist with Kabiru brand tokens
+  primary:
+    "border-transparent bg-primary-default text-white hover:bg-primary-hover active:brightness-95",
+  accent:
+    "border-transparent bg-accent-default text-white hover:bg-accent-hover active:brightness-95",
+  success:
+    "border-transparent bg-success-default text-white hover:bg-success-hover active:brightness-95",
+  error:
+    "border-transparent bg-error-default text-white hover:bg-error-hover active:brightness-95",
+  warning:
+    "border-transparent bg-warning-default text-white hover:bg-warning-hover active:brightness-95",
+  neutral:
+    "border-[#D5DBE3] bg-white text-[#3A3F48] hover:border-[#BABEC6] hover:bg-[#F5F7FA] active:bg-[#ECEFF4]",
+  disabled:
+    "border-transparent bg-disabled-default text-white cursor-not-allowed opacity-60",
+
+  // Outline variants — 1px hairline border on clean white surface
   "primary-outline":
-    "bg-[rgba(240,241,243,0.2)] border-primary-default shadow-[0_6px_0_0_var(--color-primary-hover)] text-primary-default active:shadow-[0_2px_0_0_var(--color-primary-hover)]",
+    "border-primary-default/40 bg-white text-primary-default hover:border-primary-default/75 hover:bg-[#F0F7FC] active:bg-[#E2F0FA]",
   "accent-outline":
-    "bg-[rgba(240,241,243,0.2)] border-accent-default shadow-[0_6px_0_0_var(--color-accent-hover)] text-accent-default active:shadow-[0_2px_0_0_var(--color-accent-hover)]",
+    "border-accent-default/55 bg-white text-accent-hover hover:border-accent-default hover:bg-[#FFFBEB] active:bg-[#FEF3C7]",
   "success-outline":
-    "bg-[rgba(240,241,243,0.2)] border-success-default shadow-[0_6px_0_0_var(--color-success-hover)] text-success-default active:shadow-[0_2px_0_0_var(--color-success-hover)]",
+    "border-success-default/45 bg-white text-success-hover hover:border-success-default hover:bg-[#ECFDF5] active:bg-[#D1FAE5]",
   "error-outline":
-    "bg-[rgba(240,241,243,0.2)] border-error-default shadow-[0_6px_0_0_var(--color-error-hover)] text-error-default active:shadow-[0_2px_0_0_var(--color-error-hover)]",
+    "border-error-default/40 bg-white text-error-default hover:border-error-default/75 hover:bg-[#FEF2F2] active:bg-[#FEE2E2]",
   "warning-outline":
-    "bg-[rgba(240,241,243,0.2)] border-warning-default shadow-[0_6px_0_0_var(--color-warning-hover)] text-warning-default active:shadow-[0_2px_0_0_var(--color-warning-hover)]",
+    "border-warning-default/45 bg-white text-warning-default hover:border-warning-default hover:bg-[#FFF7ED] active:bg-[#FFEDD5]",
   "disabled-outline":
-    "bg-[rgba(240,241,243,0.2)] border-disabled-default shadow-[0_6px_0_0_var(--color-disabled-hover)] text-disabled-default cursor-not-allowed opacity-70",
+    "border-disabled-default/40 bg-[#F9FAFB] text-disabled-default cursor-not-allowed opacity-60",
 };
 
 export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
-  ({ variant = "primary", leftIcon, rightIcon, fullWidth = false, disabled = false, className = "", children, type = "button", ...props }, ref) => {
+  (
+    {
+      variant = "primary",
+      size = "md",
+      leftIcon,
+      rightIcon,
+      fullWidth = false,
+      disabled = false,
+      className = "",
+      children,
+      type = "button",
+      ...props
+    },
+    ref,
+  ) => {
     const isDisabled = disabled || variant === "disabled" || variant === "disabled-outline";
 
     return (
@@ -57,17 +89,14 @@ export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
         type={type}
         disabled={isDisabled}
         className={[
-          "box-border inline-flex h-[42px] cursor-pointer items-center justify-center gap-2",
-          "rounded-lg border-[3px] px-3 py-1",
-          "font-sans text-small font-semibold leading-normal",
-          "transition-transform duration-100 ease-out",
-          "hover:scale-[0.96]",
-          "active:translate-y-1 active:scale-[0.96]",
+          "box-border inline-flex cursor-pointer items-center justify-center gap-2",
+          "rounded-lg border font-sans font-medium leading-none tracking-[-0.005em]",
+          "transition-colors duration-150",
           "focus-visible:outline-2 focus-visible:outline-offset-2",
           "focus-visible:outline-primary-default",
-          "disabled:pointer-events-none",
-          "disabled:hover:scale-100 disabled:active:translate-y-0",
+          "disabled:pointer-events-none disabled:opacity-50",
           "whitespace-nowrap",
+          sizeStyles[size],
           fullWidth ? "w-full" : "w-fit",
           variantStyles[variant],
           className,

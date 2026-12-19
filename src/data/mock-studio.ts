@@ -16,18 +16,18 @@ import type {
 } from "@/types/learning";
 
 // ==========================================
-// 1. KATALOG 8 TEMPLATE GAME (SINKRON SEED.TS BACKEND v1.1.0)
+// 1. KATALOG 7 TEMPLATE GAME (SINKRON SEED.TS BACKEND & KABIRU LMS)
 // ==========================================
 
 const SHARED_THEME_SCHEMA = {
   type: "object",
   title: "Tema Warna",
   properties: {
-    primaryColor: { type: "string", title: "Warna Utama", default: "#0284C7", "x-ui-widget": "color" },
-    backgroundColor: { type: "string", title: "Warna Latar", default: "#F8FAFC", "x-ui-widget": "color" },
+    primaryColor: { type: "string", title: "Warna Utama", default: "#277BC0", "x-ui-widget": "color" },
+    backgroundColor: { type: "string", title: "Warna Latar", default: "#F0F1F3", "x-ui-widget": "color" },
     surfaceColor: { type: "string", title: "Warna Kartu", default: "#FFFFFF", "x-ui-widget": "color" },
-    textColor: { type: "string", title: "Warna Teks", default: "#0F172A", "x-ui-widget": "color" },
-    accentColor: { type: "string", title: "Warna Aksen", default: "#16A34A", "x-ui-widget": "color" },
+    textColor: { type: "string", title: "Warna Teks", default: "#3A3F48", "x-ui-widget": "color" },
+    accentColor: { type: "string", title: "Warna Aksen", default: "#00BC7D", "x-ui-widget": "color" },
   },
 };
 
@@ -52,11 +52,11 @@ const SHARED_GAMEPLAY_SCHEMA = {
 };
 
 const DEFAULT_THEME_CONFIG = {
-  primaryColor: "#0284C7",
-  backgroundColor: "#F8FAFC",
+  primaryColor: "#277BC0",
+  backgroundColor: "#F0F1F3",
   surfaceColor: "#FFFFFF",
-  textColor: "#0F172A",
-  accentColor: "#16A34A",
+  textColor: "#3A3F48",
+  accentColor: "#00BC7D",
 };
 
 const DEFAULT_ASSETS_CONFIG = {
@@ -223,52 +223,6 @@ const RAW_GAME_TEMPLATES: GameTemplateListItemDto[] = [
     },
   },
   {
-    id: "pattern_painter",
-    name: "Pattern Painter",
-    description: "Mewarnai sel grid sesuai pola target untuk melatih pengenalan pola.",
-    isActive: true,
-    configSchema: {
-      type: "object",
-      required: ["gridSize", "palette", "targetGrid"],
-      properties: {
-        gridSize: { type: "integer", title: "Ukuran Grid (N x N)", minimum: 2, maximum: 6 },
-        palette: { type: "array", title: "Palet Warna (Hex)", items: { type: "string" } },
-        targetGrid: { type: "array", title: "Indeks Warna Target per Sel", items: { type: "integer" } },
-      },
-    },
-    defaultConfig: {
-      gridSize: 3,
-      palette: ["#ffffff", "#277BC0", "#00BC7D"],
-      targetGrid: [1, 0, 1, 0, 2, 0, 1, 0, 1],
-    },
-  },
-  {
-    id: "maze_runner",
-    name: "Maze Runner",
-    description: "Menyusun langkah navigasi dari titik awal ke tujuan dengan langkah optimal.",
-    isActive: true,
-    configSchema: {
-      type: "object",
-      required: ["grid", "start", "goal", "maxSteps"],
-      properties: {
-        grid: { type: "array", title: "Peta Grid (0 = jalan, 1 = dinding)" },
-        start: { type: "array", title: "Koordinat Awal [baris, kolom]", items: { type: "integer" } },
-        goal: { type: "array", title: "Koordinat Tujuan [baris, kolom]", items: { type: "integer" } },
-        maxSteps: { type: "integer", title: "Batas Langkah Optimal", minimum: 1 },
-      },
-    },
-    defaultConfig: {
-      grid: [
-        [0, 0, 1],
-        [1, 0, 0],
-        [0, 0, 0],
-      ],
-      start: [0, 0],
-      goal: [2, 2],
-      maxSteps: 5,
-    },
-  },
-  {
     id: "code_debugger",
     name: "Code Debugger",
     description: "Menemukan dan memperbaiki baris kode yang mengandung bug logika/sintaks.",
@@ -288,6 +242,30 @@ const RAW_GAME_TEMPLATES: GameTemplateListItemDto[] = [
       buggyCode: "def is_even(n):\n  return n % 2 == 1",
       bugLine: 2,
       fixedLine: "  return n % 2 == 0",
+    },
+  },
+  {
+    id: "true_false",
+    name: "True / False",
+    description: "Kuis pernyataan Benar atau Salah lengkap dengan penjelasan umpan balik.",
+    isActive: true,
+    configSchema: {
+      type: "object",
+      required: ["statement", "correctAnswer"],
+      properties: {
+        statement: { type: "string", title: "Pernyataan", maxLength: 500 },
+        correctAnswer: {
+          type: "boolean",
+          title: "Jawaban Benar (centang = Benar, kosong = Salah)",
+          default: true,
+        },
+        explanation: { type: "string", title: "Penjelasan Umpan Balik", maxLength: 500 },
+      },
+    },
+    defaultConfig: {
+      statement: "Binary Search dapat langsung dijalankan dengan akurat pada array yang belum terurut.",
+      correctAnswer: false,
+      explanation: "Binary Search mewajibkan data sudah dalam kondisi terurut agar pembagian ruang pencarian valid.",
     },
   },
 ];

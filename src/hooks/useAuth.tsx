@@ -58,9 +58,6 @@ export function AuthProvider({
 
   React.useEffect(() => {
     let active = true;
-    if (!initialUser) {
-      setIsLoading(true);
-    }
 
     apiFetch<{ user: DashboardSessionUser }>("/api/auth/session", {
       method: "GET",

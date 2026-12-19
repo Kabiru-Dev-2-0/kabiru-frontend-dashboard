@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useId, useRef } from "react";
+import { Button } from "./Button";
 
 export type DialogConfirmationVariant = "primary" | "danger";
 
@@ -94,11 +95,6 @@ export default function DialogConfirmation({
     onConfirm();
   };
 
-  const confirmButtonClasses =
-    variant === "danger"
-      ? "border-[#D92D20] bg-[#E5484D] shadow-[0_6px_0_#D92D20] active:shadow-[0_2px_0_#D92D20]"
-      : "border-[#2370AF] bg-[#277BC0] shadow-[0_6px_0_#2370AF] active:shadow-[0_2px_0_#2370AF]";
-
   return (
     <div className="fixed inset-0 z-[100] flex items-center justify-center overflow-y-auto bg-black/40 p-4" onMouseDown={handleOverlayClick}>
       <div
@@ -122,30 +118,29 @@ export default function DialogConfirmation({
           )}
         </div>
 
-        <div className={["flex items-center gap-4", !showCancelButton ? "gap-0" : ""].join(" ")}>
+        <div className={["flex items-center gap-2.5", !showCancelButton ? "gap-0" : ""].join(" ")}>
           {showCancelButton && (
-            <button
+            <Button
               type="button"
+              variant="neutral"
               onClick={onClose}
               disabled={isLoading}
-              className="box-border flex h-[42px] min-w-0 flex-1 cursor-pointer items-center justify-center rounded-lg border-[3px] border-[#606876] bg-[rgba(240,241,243,0.2)] px-3 py-2 font-sans text-xs font-semibold leading-normal text-[#6A7282] shadow-[0_6px_0_#606876] transition-transform duration-75 active:translate-y-1 active:shadow-[0_2px_0_#606876] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#277BC0] disabled:cursor-not-allowed disabled:opacity-50 disabled:shadow-none"
+              className="min-w-0 flex-1"
             >
               {cancelText}
-            </button>
+            </Button>
           )}
 
-          <button
+          <Button
             ref={confirmButtonRef}
             type="button"
+            variant={variant === "danger" ? "error" : "primary"}
             onClick={handleConfirm}
             disabled={disabled || isLoading}
-            className={[
-              "box-border flex h-[42px] min-w-0 flex-1 cursor-pointer items-center justify-center rounded-lg border-[3px] px-3 py-2 font-sans text-xs font-semibold leading-normal text-white transition-transform duration-75 active:translate-y-1 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#277BC0] disabled:cursor-not-allowed disabled:opacity-50 disabled:shadow-none",
-              confirmButtonClasses,
-            ].join(" ")}
+            className="min-w-0 flex-1"
           >
             {isLoading ? "Memproses..." : confirmText}
-          </button>
+          </Button>
         </div>
       </div>
     </div>

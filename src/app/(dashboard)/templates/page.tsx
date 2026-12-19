@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import { useRouter } from "next/navigation";
-import { Code2, Eye, Layers, Plus, Sparkles } from "lucide-react";
+import { Code2, Eye, Layers, Plus } from "lucide-react";
 import { SandboxPreviewPlayer } from "@/components/studio/SandboxPreviewPlayer";
 import { Alert } from "@/components/ui/Alert";
 import { Badge } from "@/components/ui/Badge";
@@ -12,13 +12,15 @@ import Dialog from "@/components/ui/Dialog";
 import { InputField } from "@/components/ui/InputField";
 import { getTemplatePreviewFiles, MOCK_GAME_TEMPLATES } from "@/data/mock-studio";
 import { apiFetch, ApiClientError } from "@/lib/api-client";
-import { CreateGameModuleSchema, type GameModuleDetailDto, type GameTemplateListItemDto } from "@/types/game";
+import { CreateGameModuleSchema, type GameModuleDetailDto, type GameStarterFilesDto, type GameTemplateDetailDto, type GameTemplateListItemDto } from "@/types/game";
 
 export default function TemplatesCatalogPage() {
   const router = useRouter();
   const [templates, setTemplates] = React.useState<GameTemplateListItemDto[]>(MOCK_GAME_TEMPLATES);
   const [selectedTemplate, setSelectedTemplate] = React.useState<GameTemplateListItemDto | null>(null);
   const [previewTemplate, setPreviewTemplate] = React.useState<GameTemplateListItemDto | null>(null);
+  const [starterCache, setStarterCache] = React.useState<Record<string, GameStarterFilesDto>>({});
+  const [isLoadingPreview, setIsLoadingPreview] = React.useState(false);
 
   // State Modal Buat Modul dari Template
   const [moduleName, setModuleName] = React.useState("");
@@ -98,10 +100,30 @@ export default function TemplatesCatalogPage() {
     }
   };
 
-  const previewFiles = React.useMemo(
-    () => getTemplatePreviewFiles(previewTemplate?.id ?? "multiple_choice"),
-    [previewTemplate],
-  );
+  const openPreviewModal = async (tpl: GameTemplateListItemDto) => {
+    setPreviewTemplate(tpl);
+    if (starterCache[tpl.id]) return;
+
+    setIsLoadingPreview(true);
+    try {
+      const detail = await apiFetch<GameTemplateDetailDto>(`/api/game/templates/${tpl.id}`);
+      const files = detail.data?.starterFiles;
+      if (files?.html && files?.css && files?.js) {
+        setStarterCache((prev) => ({ ...prev, [tpl.id]: files }));
+      }
+    } catch {
+      // Fallback ke preview offline di mock-studio.ts
+    } finally {
+      setIsLoadingPreview(false);
+    }
+  };
+
+  const previewFiles = React.useMemo(() => {
+    if (previewTemplate && starterCache[previewTemplate.id]) {
+      return starterCache[previewTemplate.id];
+    }
+    return getTemplatePreviewFiles(previewTemplate?.id ?? "multiple_choice");
+  }, [previewTemplate, starterCache]);
 
   return (
     <div className="space-y-6">
@@ -110,12 +132,12 @@ export default function TemplatesCatalogPage() {
         <div>
           <div className="mb-1 flex items-center gap-2">
             <Badge color="primary-outline" size="sm">
-              8 Built-in Game Engines
+              {templates.length} Built-in Game Engines
             </Badge>
           </div>
           <h1 className="text-2xl font-bold text-[#11181C]">Katalog Template Game</h1>
           <p className="mt-1 text-xs text-[#606876]">
-            Pilih salah satu dari 8 template untuk membuat modul game baru melalui Form Konfigurasi tanpa perlu menulis kode.
+            Pilih salah satu dari {templates.length} template untuk membuat modul game baru melalui Form Konfigurasi tanpa perlu menulis kode.
           </p>
         </div>
       </div>
@@ -169,7 +191,7 @@ export default function TemplatesCatalogPage() {
                 <Button
                   variant="primary-outline"
                   leftIcon={<Eye size={14} />}
-                  onClick={() => setPreviewTemplate(tpl)}
+                  onClick={() => void openPreviewModal(tpl)}
                 >
                   Coba Demo
                 </Button>
@@ -241,15 +263,21 @@ export default function TemplatesCatalogPage() {
         className="max-w-[760px]"
       >
         {previewTemplate && (
-          <SandboxPreviewPlayer
-            title={`Template Engine: ${previewTemplate.id}`}
-            html={previewFiles.html}
-            css={previewFiles.css}
-            js={previewFiles.js}
-            config={previewTemplate.defaultConfig}
-            maxScore={100}
-            height={360}
-          />
+          isLoadingPreview && !starterCache[previewTemplate.id] ? (
+            <div className="flex h-[360px] items-center justify-center rounded-xl border border-[#E8E8E8] bg-[#F8FAFC] text-xs text-[#606876]">
+              Memuat engine template dari server...
+            </div>
+          ) : (
+            <SandboxPreviewPlayer
+              title={`Template Engine: ${previewTemplate.id}`}
+              html={previewFiles.html}
+              css={previewFiles.css}
+              js={previewFiles.js}
+              config={previewTemplate.defaultConfig}
+              maxScore={100}
+              height={420}
+            />
+          )
         )}
       </Dialog>
     </div>

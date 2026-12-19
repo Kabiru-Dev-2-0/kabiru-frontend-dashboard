@@ -12,7 +12,10 @@ function TabsList({ className, ...props }: React.ComponentProps<typeof TabsPrimi
   return (
     <TabsPrimitive.List
       data-slot="tabs-list"
-      className={cn("inline-flex h-10 w-fit items-center justify-center gap-1 rounded-lg border border-[#BABEC6] bg-[#F0F1F3] p-1 text-[#606876]", className)}
+      className={cn(
+        "inline-flex h-10 w-fit items-center justify-center gap-1 rounded-lg border border-[#E2E6EC] bg-[#F4F6F8] p-1 text-[#606876]",
+        className,
+      )}
       {...props}
     />
   );
@@ -23,10 +26,11 @@ function TabsTrigger({ className, ...props }: React.ComponentProps<typeof TabsPr
     <TabsPrimitive.Trigger
       data-slot="tabs-trigger"
       className={cn(
-        "inline-flex flex-1 cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap rounded-md px-3 py-1.5 text-xs font-semibold text-[#606876] transition-all",
+        "inline-flex flex-1 cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap rounded-md px-3 py-1.5 text-xs font-medium text-[#606876] transition-colors",
+        "hover:text-[#11181C]",
         "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#277BC0]",
         "disabled:pointer-events-none disabled:opacity-50",
-        "data-[state=active]:bg-[#277BC0] data-[state=active]:text-white data-[state=active]:shadow-[0_2px_0_#205994]",
+        "data-[state=active]:bg-[#2370AF] data-[state=active]:font-semibold data-[state=active]:text-white",
         className,
       )}
       {...props}

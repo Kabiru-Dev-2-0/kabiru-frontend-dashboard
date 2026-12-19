@@ -3,6 +3,7 @@
 import { useEffect, useId, useRef } from "react";
 import type { ReactNode, ChangeEvent } from "react";
 import { X } from "lucide-react";
+import { Button } from "./Button";
 
 interface DialogProps {
   open: boolean;
@@ -192,27 +193,29 @@ export default function Dialog({
         </div>
 
         {(showCancelButton || showConfirmButton) && (
-          <div className="flex items-center justify-end gap-4">
+          <div className="flex items-center justify-end gap-2.5">
             {showCancelButton && (
-              <button
+              <Button
                 type="button"
+                variant="neutral"
                 onClick={onClose}
                 disabled={isLoading}
-                className="flex h-[42px] min-w-[110px] cursor-pointer items-center justify-center rounded-lg border-[3px] border-[#277BC0] bg-[rgba(240,241,243,0.2)] px-4 py-2 font-sans text-xs font-semibold leading-normal text-[#277BC0] shadow-[0_6px_0_#2370AF] transition-transform duration-75 active:translate-y-1 active:shadow-[0_2px_0_#2370AF] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#277BC0] disabled:cursor-not-allowed disabled:opacity-50 disabled:shadow-none"
+                className="min-w-[96px]"
               >
                 {cancelText}
-              </button>
+              </Button>
             )}
 
             {showConfirmButton && (
-              <button
+              <Button
                 type="button"
+                variant="primary"
                 onClick={handleConfirm}
                 disabled={disabled || isLoading}
-                className="flex h-[42px] min-w-[110px] cursor-pointer items-center justify-center rounded-lg border-[3px] border-[#2370AF] bg-[#277BC0] px-4 py-2 font-sans text-xs font-semibold leading-normal text-white shadow-[0_6px_0_#2370AF] transition-transform duration-75 active:translate-y-1 active:shadow-[0_2px_0_#2370AF] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#277BC0] disabled:cursor-not-allowed disabled:opacity-50 disabled:shadow-none"
+                className="min-w-[96px]"
               >
                 {isLoading ? "Memproses..." : confirmText}
-              </button>
+              </Button>
             )}
           </div>
         )}

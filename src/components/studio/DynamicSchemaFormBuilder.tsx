@@ -246,11 +246,8 @@ function ColorHexField({
         ? defaultColor.toUpperCase()
         : "#0284C7";
 
-  const [draftText, setDraftText] = React.useState<string>(normalizedHex);
-
-  React.useEffect(() => {
-    setDraftText(normalizedHex);
-  }, [normalizedHex]);
+  const [editingText, setEditingText] = React.useState<string | null>(null);
+  const displayedText = editingText ?? normalizedHex;
 
   return (
     <div className="flex items-center justify-between gap-3 rounded-xl border border-[#E8E8E8] bg-white px-3.5 py-2.5">
@@ -261,7 +258,7 @@ function ColorHexField({
           value={normalizedHex}
           onChange={(e) => {
             const upper = e.target.value.toUpperCase();
-            setDraftText(upper);
+            setEditingText(null);
             onChange(upper);
           }}
           aria-label={label}
@@ -274,18 +271,16 @@ function ColorHexField({
         type="text"
         maxLength={7}
         disabled={disabled}
-        value={draftText}
+        value={displayedText}
         onChange={(e) => {
           const next = e.target.value.toUpperCase();
-          setDraftText(next);
+          setEditingText(next);
           if (HEX_COLOR_REGEX.test(next)) {
             onChange(next);
           }
         }}
         onBlur={() => {
-          if (!HEX_COLOR_REGEX.test(draftText)) {
-            setDraftText(normalizedHex);
-          }
+          setEditingText(null);
         }}
         placeholder="#0284C7"
         className="h-8 w-24 rounded-lg border border-[#BABEC6] bg-[#FAFCFF] px-2.5 text-center font-mono text-xs font-semibold text-[#3A3F48] focus:border-[#277BC0] focus:outline-none"

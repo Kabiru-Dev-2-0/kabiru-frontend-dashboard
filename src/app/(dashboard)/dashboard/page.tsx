@@ -71,7 +71,7 @@ export default function DashboardPage() {
         <div>
           <div className="mb-1.5 flex items-center gap-2">
             <Badge color="primary-outline" size="sm">
-              Kabiru Game Studio &amp; Kurikulum SMA
+              Kabiru Game Studio &amp; Kurikulum
             </Badge>
             {isUsingFallback && (
               <Badge color="warning-outline" size="sm">
@@ -90,7 +90,7 @@ export default function DashboardPage() {
         <div className="flex flex-wrap items-center gap-3">
           <Link href="/templates" className="no-underline">
             <Button variant="primary-outline" leftIcon={<Layers size={16} />}>
-              Katalog 8 Template
+              Katalog {templates.length} Template
             </Button>
           </Link>
           <Link href="/modules" className="no-underline">
@@ -210,7 +210,7 @@ export default function DashboardPage() {
           <div className="mb-4">
             <h2 className="text-base font-bold text-[#11181C]">Integrasi Soal &amp; Gamifikasi SMA</h2>
             <p className="text-xs text-[#606876]">
-              Hubungkan versi modul game ke dalam alur belajar siswa di halaman Kurikulum SMA.
+              Hubungkan versi modul game ke dalam alur belajar siswa di halaman Kurikulum.
             </p>
           </div>
 
@@ -225,9 +225,9 @@ export default function DashboardPage() {
               <p className="mb-3 text-xs text-[#606876]">
                 Tautkan <code>gameModuleVersionId</code> yang sudah dipublikasikan ke soal Quiz pada Materi SMA.
               </p>
-              <Link href="/kurikulum" className="no-underline">
+              <Link href="/kurikulum/quiz" className="no-underline">
                 <Button variant="primary-outline" fullWidth rightIcon={<ArrowRight size={14} />}>
-                  Kelola Quiz Materi SMA
+                  Kelola Quiz &amp; Game
                 </Button>
               </Link>
             </div>
@@ -242,7 +242,7 @@ export default function DashboardPage() {
               <p className="mb-3 text-xs text-[#606876]">
                 Susun soal pemrograman lengkap dengan Hint Bertingkat (<em>Pseudocode, Cloze Code, Full Code</em>) &amp; Test Cases.
               </p>
-              <Link href="/kurikulum?tab=practice" className="no-underline">
+              <Link href="/kurikulum/practice" className="no-underline">
                 <Button variant="success-outline" fullWidth rightIcon={<Sparkles size={14} />}>
                   Atur Practice &amp; Hint Bertingkat
                 </Button>
@@ -259,7 +259,7 @@ export default function DashboardPage() {
               <p className="mb-3 text-xs text-[#606876]">
                 Lihat daftar misi <code>SMA_DAILY_STREAK</code> &amp; <code>SMA_TOPIC_1_COMPLETION</code> beserta hadiah EXP &amp; Badge.
               </p>
-              <Link href="/kurikulum?tab=sidequest" className="no-underline">
+              <Link href="/kurikulum/sidequest" className="no-underline">
                 <Button variant="accent-outline" fullWidth rightIcon={<Trophy size={14} />}>
                   Buka Katalog Side Quest
                 </Button>

@@ -180,6 +180,7 @@ export interface GameModuleListItemDto {
   templateName: string | null;
   status: ModuleStatusDto;
   createdBy: string;
+  isOwner?: boolean;
   latestVersionId: string | null;
   latestVersion: string | null;
   latestVersionStatus: VersionStatusDto | null;
@@ -207,6 +208,7 @@ export interface GameModuleDetailDto {
   templateName: string | null;
   status: ModuleStatusDto;
   createdBy: string;
+  isOwner?: boolean;
   createdAt: string;
   updatedAt: string;
   versions: GameModuleVersionSummaryDto[];
