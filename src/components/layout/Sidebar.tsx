@@ -54,8 +54,8 @@ const navItems: DashboardMenuItem[] = [
     children: [
       { label: "Materi & Topik", href: "/kurikulum/materi" },
       { label: "Quiz & Game", href: "/kurikulum/quiz" },
-      { label: "Practice & Hint", href: "/kurikulum/practice" },
-      { label: "Side Quest", href: "/kurikulum/sidequest" },
+      { label: "Practice & Hint", href: "/kurikulum/practice", badgeText: "SMA" },
+      { label: "Misi & Badge", href: "/kurikulum/sidequest" },
     ],
   },
   {

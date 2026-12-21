@@ -2,7 +2,13 @@
 
 import * as React from "react";
 import Link from "next/link";
-import { Eye, Gamepad2, Link2, Trash2 } from "lucide-react";
+import {
+  ExternalLink,
+  Gamepad2,
+  Play,
+  Plus,
+  Trash2,
+} from "lucide-react";
 import { CurriculumFilterBar } from "@/components/kurikulum/CurriculumFilterBar";
 import { SandboxPreviewPlayer } from "@/components/studio/SandboxPreviewPlayer";
 import { Alert } from "@/components/ui/Alert";
@@ -10,6 +16,7 @@ import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import Dialog from "@/components/ui/Dialog";
+import DialogConfirmation from "@/components/ui/DialogConfirmation";
 import { InputField } from "@/components/ui/InputField";
 import { SelectField } from "@/components/ui/SelectField";
 import {
@@ -29,6 +36,50 @@ import {
   type QuizItemDto,
 } from "@/types/learning";
 
+const QUESTION_TYPE_LABELS: Record<string, string> = {
+  multiple_choice: "Pilihan Ganda",
+  sorting: "Urutkan Langkah",
+  drag_drop: "Seret & Letakkan",
+  fill_blank: "Isi Celah",
+  checkbox: "Multi-Pilihan",
+  multi_select: "Multi-Pilihan",
+  code_debugger: "Cari Bug Kode",
+  true_false: "Benar / Salah",
+  case_study: "Studi Kasus",
+  pattern_painter: "Pola Grid",
+  maze_runner: "Labirin",
+};
+
+const DIFFICULTY_META: Record<
+  DifficultyTypeDto,
+  { label: string; dotClass: string; textClass: string }
+> = {
+  easy: { label: "Mudah", dotClass: "bg-[#00BC7D]", textClass: "text-[#008559]" },
+  medium: { label: "Sedang", dotClass: "bg-[#E8A200]", textClass: "text-[#A66E00]" },
+  hard: { label: "Sulit", dotClass: "bg-[#FB2C36]", textClass: "text-[#D92D20]" },
+};
+
+const VALID_QUIZ_TYPES = new Set<QuestionTypeDto>([
+  "multiple_choice",
+  "sorting",
+  "drag_drop",
+  "fill_blank",
+  "checkbox",
+  "code_debugger",
+  "true_false",
+]);
+
+function formatQuestionType(type: string): string {
+  return QUESTION_TYPE_LABELS[type] ?? type;
+}
+
+function resolveQuestionTypeFromTemplate(templateId?: string | null): QuestionTypeDto {
+  if (templateId && VALID_QUIZ_TYPES.has(templateId as QuestionTypeDto)) {
+    return templateId as QuestionTypeDto;
+  }
+  return "multiple_choice";
+}
+
 export default function KurikulumQuizPage() {
   const {
     selectedLevel,
@@ -38,6 +89,7 @@ export default function KurikulumQuizPage() {
     selectedSubjectId,
     selectedTopicId,
     selectedMaterialId,
+    activeMaterial,
     setSelectedMaterialId,
     handleSelectLevel,
     handleSelectSubject,
@@ -53,8 +105,9 @@ export default function KurikulumQuizPage() {
   const [playerMode, setPlayerMode] = React.useState<"preview" | "student-play">("preview");
   const [livePlayerPayload, setLivePlayerPayload] = React.useState<GamePlayerPayloadDto | null>(null);
 
-  // Modal Tambah Quiz
+  // Modal Pasang Quiz
   const [isModalOpen, setIsModalOpen] = React.useState(false);
+  const [formError, setFormError] = React.useState<string | null>(null);
   const [testNumber, setTestNumber] = React.useState(1);
   const [testTitle, setTestTitle] = React.useState("");
   const [testQuestionType, setTestQuestionType] = React.useState<QuestionTypeDto>("multiple_choice");
@@ -64,6 +117,10 @@ export default function KurikulumQuizPage() {
   const [testBloom, setTestBloom] = React.useState<BloomLevelDto>("apply");
   const [testGameVersionId, setTestGameVersionId] = React.useState("");
   const [isCreating, setIsCreating] = React.useState(false);
+
+  // Konfirmasi Hapus Quiz
+  const [deleteTarget, setDeleteTarget] = React.useState<QuizItemDto | null>(null);
+  const [isDeleting, setIsDeleting] = React.useState(false);
 
   // Daftar modul game published untuk dropdown penautan
   React.useEffect(() => {
@@ -96,30 +153,49 @@ export default function KurikulumQuizPage() {
     };
   }, [selectedMaterialId]);
 
-  const visibleQuizzes = selectedMaterialId ? quizzes : [];
+  const visibleQuizzes = React.useMemo(
+    () => (selectedMaterialId ? [...quizzes].sort((a, b) => a.number - b.number) : []),
+    [selectedMaterialId, quizzes],
+  );
+
+  const summary = React.useMemo(() => {
+    const totalExp = visibleQuizzes.reduce((acc, q) => acc + (q.points ?? 0), 0);
+    const linkedCount = visibleQuizzes.filter((q) => Boolean(q.gameModuleVersionId)).length;
+    return { totalExp, linkedCount };
+  }, [visibleQuizzes]);
+
+  const publishedModules = React.useMemo(
+    () => modules.filter((m) => Boolean(m.publishedVersionId)),
+    [modules],
+  );
 
   const publishedVersionOptions = React.useMemo(() => {
-    const opts = modules
-      .filter((m) => Boolean(m.publishedVersionId))
-      .map((m) => ({
-        label: `${m.name} — v${m.latestVersion ?? "1.0.0"} (${m.templateName ?? m.source})`,
-        value: m.publishedVersionId!,
-      }));
-
-    if (opts.length === 0) {
+    if (publishedModules.length === 0) {
       return [
         {
-          label: "Kuis Interaktif Akses Array — v1.0.0 (Multiple Choice)",
+          label: "Kuis Interaktif Akses Array — v1.0.0 (Pilihan Ganda)",
           value: "11111111-1111-4111-8111-111111111702",
         },
         {
-          label: "Simulasi Urutan Langkah Bubble Sort — v1.0.0 (Sorting)",
+          label: "Simulasi Urutan Langkah Bubble Sort — v1.0.0 (Urutkan Langkah)",
           value: "11111111-1111-4111-8111-111111111704",
         },
       ];
     }
-    return opts;
-  }, [modules]);
+
+    return publishedModules.map((m) => {
+      const typeLabel = m.templateId ? formatQuestionType(m.templateId) : "Game Custom";
+      return {
+        label: `${m.name} — v${m.latestVersion ?? "1.0.0"} (${typeLabel})`,
+        value: m.publishedVersionId!,
+      };
+    });
+  }, [publishedModules]);
+
+  const selectedModalModule = React.useMemo(
+    () => publishedModules.find((m) => m.publishedVersionId === testGameVersionId) ?? null,
+    [publishedModules, testGameVersionId],
+  );
 
   const previewVersionId = previewTarget?.versionId ?? null;
 
@@ -152,24 +228,43 @@ export default function KurikulumQuizPage() {
     [previewDetail],
   );
 
+  const handleSelectModalGameVersion = (nextVersionId: string) => {
+    const prevMod = publishedModules.find((m) => m.publishedVersionId === testGameVersionId);
+    const nextMod = publishedModules.find((m) => m.publishedVersionId === nextVersionId);
+    setTestGameVersionId(nextVersionId);
+
+    if (nextMod) {
+      setTestQuestionType(resolveQuestionTypeFromTemplate(nextMod.templateId));
+      // Isi otomatis judul jika masih kosong atau masih mengikuti judul modul sebelumnya
+      if (!testTitle.trim() || (prevMod && testTitle.trim() === prevMod.name)) {
+        setTestTitle(nextMod.name);
+      }
+    }
+  };
+
   const openCreateModal = () => {
     if (!selectedMaterialId) {
       setFeedback({ type: "fail", message: "Pilih Materi Bacaan terlebih dahulu." });
       return;
     }
     const nextNum = visibleQuizzes.reduce((max, q) => Math.max(max, q.number), 0) + 1;
+    const firstMod = publishedModules[0] ?? null;
+    const defaultVersionId = publishedVersionOptions[0]?.value ?? "";
+
+    setFormError(null);
     setTestNumber(nextNum);
-    setTestTitle("");
-    setTestQuestionType("multiple_choice");
+    setTestGameVersionId(defaultVersionId);
+    setTestTitle(firstMod?.name ?? "");
+    setTestQuestionType(resolveQuestionTypeFromTemplate(firstMod?.templateId));
     setTestPrompt("");
     setTestPoints(20);
     setTestDifficulty("medium");
     setTestBloom("apply");
-    setTestGameVersionId(publishedVersionOptions[0]?.value ?? "");
     setIsModalOpen(true);
   };
 
   const handleCreateQuiz = async () => {
+    setFormError(null);
     const parsed = CreateTestSchema.safeParse({
       materialId: selectedMaterialId,
       gameModuleVersionId: testGameVersionId || null,
@@ -185,7 +280,7 @@ export default function KurikulumQuizPage() {
     });
 
     if (!parsed.success) {
-      setFeedback({ type: "fail", message: parsed.error.issues[0]?.message ?? "Data quiz tidak valid." });
+      setFormError(parsed.error.issues[0]?.message ?? "Periksa kembali data quiz yang diisi.");
       return;
     }
 
@@ -195,7 +290,7 @@ export default function KurikulumQuizPage() {
       const refreshed = await apiFetch<QuizItemDto[]>(`/api/learning/materials/${selectedMaterialId}/quizzes`);
       if (Array.isArray(refreshed.data)) setQuizzes(refreshed.data);
       setIsModalOpen(false);
-      setFeedback({ type: "success", message: `Quiz "${testTitle}" berhasil ditautkan ke modul game.` });
+      setFeedback({ type: "success", message: `Quiz "${testTitle}" berhasil dipasang ke materi ini.` });
     } catch (error) {
       if (error instanceof ApiClientError && error.code === "SIMULATED_OFFLINE_SESSION") {
         const newId = `11111111-1111-4111-8111-${Math.floor(100000000000 + Math.random() * 899999999999)}`;
@@ -233,25 +328,35 @@ export default function KurikulumQuizPage() {
         setIsModalOpen(false);
         setFeedback({ type: "success", message: `Quiz "${testTitle}" ditambahkan (simulasi).` });
       } else {
-        setFeedback({ type: "fail", message: error instanceof Error ? error.message : "Gagal menyimpan quiz." });
+        setFormError(error instanceof Error ? error.message : "Gagal menyimpan quiz.");
       }
     } finally {
       setIsCreating(false);
     }
   };
 
-  const handleDeleteQuiz = async (testId: string, title: string) => {
+  const handleConfirmDeleteQuiz = async () => {
+    if (!deleteTarget) return;
+    const target = deleteTarget;
+    setIsDeleting(true);
     try {
-      await apiFetch(`/api/learning/tests/${testId}`, { method: "DELETE" });
-      setQuizzes((prev) => prev.filter((q) => q.id !== testId));
-      setFeedback({ type: "success", message: `Quiz "${title}" berhasil dihapus.` });
+      await apiFetch(`/api/learning/tests/${target.id}`, { method: "DELETE" });
+      setQuizzes((prev) => prev.filter((q) => q.id !== target.id));
+      setDeleteTarget(null);
+      setFeedback({ type: "success", message: `Quiz "${target.title}" berhasil dihapus dari materi.` });
     } catch (error) {
       if (error instanceof ApiClientError && error.code === "SIMULATED_OFFLINE_SESSION") {
-        setQuizzes((prev) => prev.filter((q) => q.id !== testId));
-        setFeedback({ type: "success", message: `Quiz "${title}" dihapus dari sesi simulasi.` });
+        setQuizzes((prev) => prev.filter((q) => q.id !== target.id));
+        setDeleteTarget(null);
+        setFeedback({ type: "success", message: `Quiz "${target.title}" dihapus dari sesi simulasi.` });
       } else {
-        setFeedback({ type: "fail", message: "Gagal menghapus quiz." });
+        setFeedback({
+          type: "fail",
+          message: error instanceof Error ? error.message : "Gagal menghapus quiz.",
+        });
       }
+    } finally {
+      setIsDeleting(false);
     }
   };
 
@@ -262,17 +367,17 @@ export default function KurikulumQuizPage() {
         <div>
           <h1 className="font-encode text-2xl font-bold text-[#11181C]">Quiz &amp; Game</h1>
           <p className="mt-1 text-xs text-[#606876]">
-            Tautkan modul mini-game yang sudah dipublikasikan ke soal Quiz pada setiap materi pembelajaran.
+            Atur mini-game dari Game Studio yang dimainkan siswa sebagai Quiz pada setiap materi.
           </p>
         </div>
 
         <Button
           variant="primary"
-          leftIcon={<Gamepad2 size={15} />}
+          leftIcon={<Plus size={15} />}
           onClick={openCreateModal}
           disabled={!selectedMaterialId}
         >
-          Tautkan Quiz Game
+          Pasang Quiz
         </Button>
       </div>
 
@@ -301,104 +406,251 @@ export default function KurikulumQuizPage() {
         onSelectMaterial={setSelectedMaterialId}
       />
 
-      {/* Daftar Quiz */}
-      <div className="space-y-4">
-        {visibleQuizzes.length === 0 ? (
-          <Card padding={32} className="border-[#E8E8E8] bg-white text-center">
-            <p className="text-sm font-semibold text-[#11181C]">Belum ada Quiz yang tertaut pada materi ini.</p>
-            <p className="mt-1 text-xs text-[#606876]">
-              Klik &quot;Tautkan Quiz Game&quot; di kanan atas untuk menghubungkan modul game dari Game Studio.
+      {/* Daftar Quiz dalam 1 Card + Tabel Minimalis (konsisten dengan Materi & Topik) */}
+      {!activeMaterial ? (
+        <Card padding={36} className="border-[#E8E8E8] bg-white text-center">
+          <div className="mx-auto flex max-w-md flex-col items-center gap-3">
+            <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-[#E9F2F9] text-[#2370AF]">
+              <Gamepad2 size={20} />
+            </div>
+            <h3 className="text-base font-semibold text-[#11181C]">Belum ada Materi yang dipilih</h3>
+            <p className="text-xs leading-relaxed text-[#606876]">
+              Buat atau pilih materi terlebih dahulu di halaman Materi &amp; Topik untuk memasang Quiz Game.
             </p>
-          </Card>
-        ) : (
-          visibleQuizzes.map((qz) => (
-            <Card key={qz.id} padding={20} className="border-[#E8E8E8] bg-white">
-              <div className="flex flex-wrap items-start justify-between gap-4">
-                <div className="space-y-2">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <Badge color="primary" size="sm">
-                      Quiz #{qz.number}
-                    </Badge>
-                    <h3 className="text-base font-bold text-[#11181C]">{qz.title}</h3>
-                    <Badge color="accent-outline" size="sm">
-                      {qz.questionType}
-                    </Badge>
-                    <Badge color="success-outline" size="sm">
-                      +{qz.points} EXP • {qz.difficulty}
-                    </Badge>
-                  </div>
-
-                  <p className="text-xs text-[#3A3F48]">{qz.prompt}</p>
-
-                  <div className="mt-2 flex flex-wrap items-center gap-2.5 rounded-xl border border-[#277BC0]/25 bg-[#F4F9FD] px-3.5 py-2.5 text-xs">
-                    <div className="flex items-center gap-1.5 font-semibold text-[#1C5788]">
-                      <Link2 size={14} />
-                      <span>Modul Game Tertaut:</span>
-                    </div>
-                    {qz.gameModule ? (
-                      <span className="font-medium text-[#11181C]">
-                        {qz.gameModule.moduleName} • v{qz.gameModule.version} • Max Skor {qz.gameModule.maxScore}
-                      </span>
-                    ) : (
-                      <code className="rounded bg-white px-2 py-0.5 font-mono text-[11px] text-[#3A3F48]">
-                        {qz.gameModuleVersionId ?? "Belum ditautkan"}
-                      </code>
-                    )}
-                  </div>
-                </div>
-
-                <div className="flex flex-wrap items-center gap-2">
-                  {qz.gameModuleVersionId && (
-                    <>
-                      <Button
-                        size="sm"
-                        variant="neutral"
-                        leftIcon={<Eye size={14} />}
-                        onClick={() => {
-                          setPlayerMode("preview");
-                          setPreviewTarget({ versionId: qz.gameModuleVersionId!, testId: qz.id });
-                        }}
-                      >
-                        Uji Runtime
-                      </Button>
-                      <Link href={`/modules/studio/${qz.gameModuleVersionId}`} className="no-underline">
-                        <Button size="sm" variant="primary">
-                          Buka Studio
-                        </Button>
-                      </Link>
-                    </>
-                  )}
-                  <button
-                    type="button"
-                    onClick={() => handleDeleteQuiz(qz.id, qz.title)}
-                    className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg border border-[#E8E8E8] bg-white text-[#FB2C36] hover:bg-[#FFF5F5]"
-                    aria-label="Hapus Quiz"
-                  >
-                    <Trash2 size={14} />
-                  </button>
-                </div>
+            <Link href="/kurikulum/materi" className="no-underline">
+              <Button variant="primary" size="sm">
+                Buka Materi &amp; Topik
+              </Button>
+            </Link>
+          </div>
+        </Card>
+      ) : (
+        <Card padding={20} className="space-y-4 border-[#E8E8E8] bg-white">
+          {/* Header Konteks Materi */}
+          <div className="flex flex-wrap items-start justify-between gap-3 border-b border-[#EEF1F5] pb-3.5">
+            <div>
+              <div className="flex items-center gap-2">
+                <span className="text-[11px] font-semibold uppercase tracking-wide text-[#2370AF]">
+                  Materi {activeMaterial.number}
+                </span>
+                <Badge
+                  color={activeMaterial.status === "published" ? "success-outline" : "warning-outline"}
+                  size="sm"
+                >
+                  {activeMaterial.status}
+                </Badge>
               </div>
-            </Card>
-          ))
-        )}
-      </div>
+              <h2 className="mt-1 text-base font-bold text-[#11181C]">{activeMaterial.title}</h2>
+              <p className="mt-0.5 text-xs text-[#606876]">
+                Siswa akan memainkan quiz di bawah ini secara berurutan setelah membaca materi ini.
+              </p>
+            </div>
 
-      {/* Modal Tautkan Quiz ke Modul Game */}
+            <div className="flex items-center gap-2 text-xs text-[#606876] tabular-nums">
+              <span className="font-medium text-[#11181C]">{visibleQuizzes.length} quiz</span>
+              <span className="text-[#CBD2DC]">•</span>
+              <span>{summary.linkedCount} game terpasang</span>
+              <span className="text-[#CBD2DC]">•</span>
+              <span className="font-semibold text-[#008559]">+{summary.totalExp} EXP</span>
+            </div>
+          </div>
+
+          {visibleQuizzes.length === 0 ? (
+            <div className="py-12 text-center">
+              <Gamepad2 size={28} className="mx-auto mb-2.5 text-[#B4BAC5]" />
+              <p className="text-sm font-semibold text-[#11181C]">Belum ada Quiz di materi ini</p>
+              <p className="mt-1 text-xs text-[#606876]">
+                Pasang mini-game yang sudah dipublikasikan dari Game Studio agar muncul di LMS siswa.
+              </p>
+              <div className="mt-4 flex justify-center">
+                <Button size="sm" variant="primary" leftIcon={<Plus size={14} />} onClick={openCreateModal}>
+                  Pasang Quiz Pertama
+                </Button>
+              </div>
+            </div>
+          ) : (
+            <div className="overflow-x-auto rounded-xl border border-[#E8E8E8]">
+              <table className="w-full border-collapse text-left text-sm">
+                <thead>
+                  <tr className="border-b border-[#E8E8E8] bg-[#FAFCFF] text-xs font-semibold uppercase tracking-wide text-[#606876]">
+                    <th className="w-16 px-4 py-2.5">No.</th>
+                    <th className="px-4 py-2.5">Quiz &amp; Instruksi</th>
+                    <th className="w-[270px] px-4 py-2.5">Game Terpasang</th>
+                    <th className="w-32 px-4 py-2.5">Poin &amp; Level</th>
+                    <th className="w-48 px-4 py-2.5 text-right">Aksi</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[#EEF1F5] bg-white">
+                  {visibleQuizzes.map((qz) => {
+                    const diff = DIFFICULTY_META[qz.difficulty] ?? DIFFICULTY_META.medium;
+                    const typeLabel = formatQuestionType(qz.questionType);
+
+                    return (
+                      <tr key={qz.id} className="transition-colors hover:bg-[#FAFCFF]">
+                        <td className="px-4 py-3.5 align-middle">
+                          <span className="inline-flex rounded-md bg-[#E9F2F9] px-2 py-0.5 text-xs font-bold tabular-nums text-[#1C5788]">
+                            #{qz.number}
+                          </span>
+                        </td>
+
+                        <td className="px-4 py-3.5 align-middle">
+                          <p className="font-semibold text-[#11181C]">{qz.title}</p>
+                          <p className="mt-0.5 line-clamp-1 text-xs text-[#606876]">{qz.prompt}</p>
+                        </td>
+
+                        <td className="px-4 py-3.5 align-middle">
+                          {qz.gameModule ? (
+                            <div className="flex items-start gap-2">
+                              <span className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-[#E9F2F9] text-[#2370AF]">
+                                <Gamepad2 size={13} aria-hidden="true" />
+                              </span>
+                              <div className="min-w-0">
+                                <p className="truncate text-xs font-semibold text-[#11181C]">
+                                  {qz.gameModule.moduleName}
+                                </p>
+                                <p className="text-[11px] text-[#606876]">
+                                  {typeLabel} • v{qz.gameModule.version}
+                                </p>
+                              </div>
+                            </div>
+                          ) : qz.gameModuleVersionId ? (
+                            <div className="flex items-start gap-2">
+                              <span className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-[#E9F2F9] text-[#2370AF]">
+                                <Gamepad2 size={13} aria-hidden="true" />
+                              </span>
+                              <div className="min-w-0">
+                                <p className="text-xs font-semibold text-[#11181C]">Game Tertaut</p>
+                                <p className="text-[11px] text-[#606876]">{typeLabel}</p>
+                              </div>
+                            </div>
+                          ) : (
+                            <div>
+                              <p className="text-xs font-medium text-[#888E9B]">Belum dipasang game</p>
+                              <p className="text-[11px] text-[#A0A7B4]">{typeLabel}</p>
+                            </div>
+                          )}
+                        </td>
+
+                        <td className="px-4 py-3.5 align-middle">
+                          <p className="text-xs font-semibold tabular-nums text-[#11181C]">
+                            +{qz.points} EXP
+                          </p>
+                          <span className={`mt-0.5 inline-flex items-center gap-1.5 text-[11px] font-medium ${diff.textClass}`}>
+                            <span className={`h-1.5 w-1.5 rounded-full ${diff.dotClass}`} aria-hidden="true" />
+                            {diff.label}
+                          </span>
+                        </td>
+
+                        <td className="px-4 py-3.5 text-right align-middle">
+                          <div className="inline-flex items-center justify-end gap-1.5">
+                            {qz.gameModuleVersionId && (
+                              <>
+                                <Button
+                                  size="sm"
+                                  variant="neutral"
+                                  leftIcon={<Play size={12} />}
+                                  onClick={() => {
+                                    setPlayerMode("preview");
+                                    setPreviewTarget({ versionId: qz.gameModuleVersionId!, testId: qz.id });
+                                  }}
+                                >
+                                  Coba
+                                </Button>
+                                <Link href={`/modules/studio/${qz.gameModuleVersionId}`} className="no-underline">
+                                  <Button
+                                    size="sm"
+                                    variant="primary-outline"
+                                    rightIcon={<ExternalLink size={12} />}
+                                  >
+                                    Studio
+                                  </Button>
+                                </Link>
+                              </>
+                            )}
+                            <button
+                              type="button"
+                              onClick={() => setDeleteTarget(qz)}
+                              className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg border border-[#E8E8E8] bg-white text-[#FB2C36] transition-colors hover:border-[#F5C2C7] hover:bg-[#FFF5F5]"
+                              aria-label={`Hapus quiz ${qz.title}`}
+                              title="Hapus Quiz"
+                            >
+                              <Trash2 size={14} />
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </Card>
+      )}
+
+      {/* Modal Pasang Quiz ke Materi */}
       <Dialog
         open={isModalOpen}
-        onClose={() => setIsModalOpen(false)}
+        onClose={() => !isCreating && setIsModalOpen(false)}
         onConfirm={handleCreateQuiz}
         isLoading={isCreating}
-        title="Tautkan Quiz Baru ke Modul Game"
-        description="Pilih modul game yang sudah dipublikasikan dan hubungkan ke materi aktif."
-        confirmText="Simpan & Tautkan Quiz"
-        className="max-w-[640px]"
+        title="Pasang Quiz Baru"
+        description={
+          activeMaterial
+            ? `Hubungkan mini-game dari Game Studio ke Materi ${activeMaterial.number}: ${activeMaterial.title}.`
+            : "Pilih mini-game yang sudah dipublikasikan dan lengkapi detail soal."
+        }
+        confirmText="Pasang Quiz"
+        className="max-w-[600px]"
       >
         <div className="max-h-[65vh] space-y-4 overflow-y-auto pr-1">
+          {formError && (
+            <Alert variant="fail" title="Periksa Input" description={formError} dismissible={false} />
+          )}
+
+          {/* Langkah 1: Pilih Mini-Game */}
+          <div className="space-y-3 rounded-xl border border-[#E2E8F0] bg-[#FAFCFF] p-3.5">
+            <SelectField
+              label="1. Pilih Mini-Game (Published)"
+              requiredMark
+              fullWidth
+              value={testGameVersionId}
+              onChange={handleSelectModalGameVersion}
+              options={publishedVersionOptions}
+            />
+
+            {selectedModalModule?.templateId ? (
+              <p className="text-[11px] text-[#606876]">
+                Tipe interaksi terdeteksi otomatis:{" "}
+                <strong className="font-semibold text-[#11181C]">
+                  {formatQuestionType(testQuestionType)}
+                </strong>
+              </p>
+            ) : (
+              <SelectField
+                label="Tipe Interaksi Game"
+                requiredMark
+                fullWidth
+                value={testQuestionType}
+                onChange={(val) => setTestQuestionType(val as QuestionTypeDto)}
+                options={[
+                  { label: "Pilihan Ganda", value: "multiple_choice" },
+                  { label: "Urutkan Langkah", value: "sorting" },
+                  { label: "Seret & Letakkan", value: "drag_drop" },
+                  { label: "Isi Celah", value: "fill_blank" },
+                  { label: "Multi-Pilihan", value: "checkbox" },
+                  { label: "Cari Bug Kode", value: "code_debugger" },
+                  { label: "Benar / Salah", value: "true_false" },
+                ]}
+              />
+            )}
+          </div>
+
+          {/* Langkah 2: Detail Soal di Materi */}
           <div className="grid gap-3 sm:grid-cols-12">
             <div className="sm:col-span-3">
               <InputField
-                label="No. Urut"
+                label="Urutan"
                 type="number"
                 min={1}
                 value={String(testNumber)}
@@ -408,9 +660,9 @@ export default function KurikulumQuizPage() {
             </div>
             <div className="sm:col-span-9">
               <InputField
-                label="Judul Quiz"
+                label="2. Judul Quiz"
                 requiredMark
-                placeholder="Contoh: Kuis Interaktif Pengurutan Bubble Sort"
+                placeholder="Contoh: Kuis Pemahaman Array"
                 value={testTitle}
                 onChange={(e) => setTestTitle(e.target.value)}
                 fullWidth
@@ -418,50 +670,22 @@ export default function KurikulumQuizPage() {
             </div>
           </div>
 
-          <div className="space-y-3 rounded-xl border border-[#277BC0]/25 bg-[#F4F9FD] p-4">
-            <SelectField
-              label="Pilih Modul Game Published"
-              requiredMark
-              fullWidth
-              value={testGameVersionId}
-              onChange={setTestGameVersionId}
-              options={publishedVersionOptions}
-            />
-
-            <SelectField
-              label="Tipe Interaksi Game"
-              requiredMark
-              fullWidth
-              value={testQuestionType}
-              onChange={(val) => setTestQuestionType(val as QuestionTypeDto)}
-              options={[
-                { label: "Multiple Choice (Pilihan Ganda)", value: "multiple_choice" },
-                { label: "Sorting (Urutkan Langkah)", value: "sorting" },
-                { label: "Drag & Drop (Kelompokkan ke Bucket)", value: "drag_drop" },
-                { label: "Fill in the Blank (Isi Celah)", value: "fill_blank" },
-                { label: "Checkbox (Multi-Pilihan)", value: "checkbox" },
-                { label: "Code Debugger (Temukan Bug)", value: "code_debugger" },
-                { label: "True / False (Benar atau Salah)", value: "true_false" },
-              ]}
-            />
-          </div>
-
           <div className="space-y-1.5">
             <label className="block text-xs font-semibold text-[#3A3F48]">
-              Instruksi / Prompt Soal <span className="text-[#FB2C36]">*</span>
+              Instruksi Singkat untuk Siswa <span className="text-[#FB2C36]">*</span>
             </label>
             <textarea
-              rows={3}
+              rows={2}
               value={testPrompt}
               onChange={(e) => setTestPrompt(e.target.value)}
-              placeholder="Tuliskan instruksi singkat yang akan dibaca siswa sebelum memainkan game..."
-              className="w-full rounded-lg border border-[#BABEC6] bg-white p-2.5 text-xs text-[#3A3F48] focus:border-[#277BC0] focus:outline-none"
+              placeholder="Contoh: Jawab pertanyaan berikut setelah mempelajari materi akses indeks array."
+              className="w-full rounded-lg border border-[#D5DBE3] bg-white p-2.5 text-xs text-[#11181C] placeholder:text-[#888E9B] focus:border-[#277BC0] focus:outline-none focus:ring-1 focus:ring-inset focus:ring-[#277BC0]"
             />
           </div>
 
           <div className="grid gap-3 sm:grid-cols-3">
             <InputField
-              label="Poin / EXP"
+              label="Hadiah EXP"
               type="number"
               min={1}
               max={1000}
@@ -475,30 +699,47 @@ export default function KurikulumQuizPage() {
               value={testDifficulty}
               onChange={(v) => setTestDifficulty(v as DifficultyTypeDto)}
               options={[
-                { label: "Easy", value: "easy" },
-                { label: "Medium", value: "medium" },
-                { label: "Hard", value: "hard" },
+                { label: "Mudah", value: "easy" },
+                { label: "Sedang", value: "medium" },
+                { label: "Sulit", value: "hard" },
               ]}
             />
             <SelectField
-              label="Taksonomi Bloom"
+              label="Level Kognitif (Bloom)"
               fullWidth
               value={testBloom}
               onChange={(v) => setTestBloom(v as BloomLevelDto)}
               options={[
-                { label: "Remember", value: "remember" },
-                { label: "Understand", value: "understand" },
-                { label: "Apply", value: "apply" },
-                { label: "Analyze", value: "analyze" },
-                { label: "Evaluate", value: "evaluate" },
-                { label: "Create", value: "create" },
+                { label: "Mengingat", value: "remember" },
+                { label: "Memahami", value: "understand" },
+                { label: "Menerapkan", value: "apply" },
+                { label: "Menganalisis", value: "analyze" },
+                { label: "Mengevaluasi", value: "evaluate" },
+                { label: "Mencipta", value: "create" },
               ]}
             />
           </div>
         </div>
       </Dialog>
 
-      {/* Modal Preview Runtime Quiz */}
+      {/* Modal Konfirmasi Hapus Quiz */}
+      <DialogConfirmation
+        open={Boolean(deleteTarget)}
+        onClose={() => !isDeleting && setDeleteTarget(null)}
+        onConfirm={handleConfirmDeleteQuiz}
+        isLoading={isDeleting}
+        variant="danger"
+        title="Hapus Quiz dari Materi?"
+        description={
+          deleteTarget
+            ? `Quiz "${deleteTarget.title}" akan dilepas dan dihapus dari materi ini. Modul game asli di Game Studio tetap aman dan tidak ikut terhapus.`
+            : ""
+        }
+        confirmText="Ya, Hapus Quiz"
+        cancelText="Batal"
+      />
+
+      {/* Modal Coba Main Quiz */}
       <Dialog
         open={Boolean(previewTarget)}
         onClose={() => {
@@ -506,30 +747,30 @@ export default function KurikulumQuizPage() {
           setLivePlayerPayload(null);
         }}
         showConfirmButton={false}
-        cancelText="Tutup Preview"
-        title={`Runtime Player Quiz: ${activeLivePayload?.moduleName ?? previewDetail?.moduleName ?? ""}`}
-        description="Uji runtime game dalam Mode Preview (simulasi lokal) atau Mode Siswa (submit skor dan EXP)."
+        cancelText="Tutup"
+        title={`Coba Main: ${activeLivePayload?.moduleName ?? previewDetail?.moduleName ?? ""}`}
+        description="Uji tampilan dan alur game persis seperti yang dilihat siswa di LMS."
         className="max-w-[780px]"
       >
         {(activeLivePayload || previewDetail) && (
           <div className="space-y-3">
             {previewTarget?.testId && (
               <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#E8E8E8] bg-[#FAFCFF] px-3.5 py-2.5">
-                <span className="text-xs font-semibold text-[#3A3F48]">Mode Eksekusi Player:</span>
+                <span className="text-xs font-semibold text-[#3A3F48]">Mode Uji:</span>
                 <div className="flex items-center gap-1.5">
                   <Button
                     size="sm"
                     variant={playerMode === "preview" ? "primary" : "neutral"}
                     onClick={() => setPlayerMode("preview")}
                   >
-                    Mode Preview (Simulasi)
+                    Simulasi (Tanpa Simpan Skor)
                   </Button>
                   <Button
                     size="sm"
                     variant={playerMode === "student-play" ? "success" : "neutral"}
                     onClick={() => setPlayerMode("student-play")}
                   >
-                    Mode Siswa (Submit Skor &amp; EXP)
+                    Mode Siswa (Simpan Skor &amp; EXP)
                   </Button>
                 </div>
               </div>
