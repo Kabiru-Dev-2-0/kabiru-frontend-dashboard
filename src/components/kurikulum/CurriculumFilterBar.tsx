@@ -10,6 +10,8 @@ interface CurriculumFilterBarProps {
   /** "topic" untuk halaman Materi & Topik; "material" untuk halaman Quiz & Practice */
   mode: "topic" | "material";
   selectedLevel: EducationLevelCode;
+  /** Jika diisi (misal "SMA" untuk Practice), pemilih jenjang dikunci tanpa opsi SD/SMP */
+  lockedLevel?: EducationLevelCode;
   subjects: SubjectItemDto[];
   topics: TopicItemDto[];
   materials?: MaterialListItemDto[];
@@ -60,6 +62,7 @@ export function LevelSegmentedControl({
 export function CurriculumFilterBar({
   mode,
   selectedLevel,
+  lockedLevel,
   subjects,
   topics,
   materials = [],
@@ -71,17 +74,28 @@ export function CurriculumFilterBar({
   onSelectTopic,
   onSelectMaterial,
 }: CurriculumFilterBarProps) {
+  const effectiveLevel = lockedLevel ?? selectedLevel;
+
   return (
     <Card padding={16} className="border-[#E8E8E8] bg-white">
       <div className="grid items-end gap-3.5 md:grid-cols-12">
         <div className={mode === "topic" ? "flex flex-col gap-2 md:col-span-3" : "flex flex-col gap-2 md:col-span-2"}>
           <label className="text-xs font-medium leading-5 text-[#3A3F48]">Jenjang</label>
-          <LevelSegmentedControl value={selectedLevel} onChange={onSelectLevel} />
+          {lockedLevel ? (
+            <div
+              aria-label={`Jenjang terkunci: khusus ${lockedLevel}`}
+              className="flex h-[38px] items-center justify-center gap-1.5 rounded-lg border border-[#2370AF]/25 bg-[#EFF6FC] px-3 text-xs font-semibold text-[#2370AF]"
+            >
+              <span>Khusus {lockedLevel}</span>
+            </div>
+          ) : (
+            <LevelSegmentedControl value={selectedLevel} onChange={onSelectLevel} />
+          )}
         </div>
 
         <div className={mode === "topic" ? "md:col-span-4" : "md:col-span-3"}>
           <SelectField
-            label={`Mata Pelajaran (${selectedLevel})`}
+            label={`Mata Pelajaran (${effectiveLevel})`}
             fullWidth
             value={selectedSubjectId}
             onChange={onSelectSubject}

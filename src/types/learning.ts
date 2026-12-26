@@ -277,12 +277,32 @@ export interface MaterialAuthoringDetailDto {
   tests: TestAuthoringItemDto[];
 }
 
+export type BadgeEventTypeDto =
+  | "challenge_reward"
+  | "streak"
+  | "total_exp"
+  | "test_count"
+  | "topic_completion"
+  | "practice_rank";
+
+export type ChallengePeriodDto = "daily" | "weekly" | "monthly" | "event" | "permanent";
+export type RankTierNameDto = "Perunggu" | "Perak" | "Emas" | "Platinum" | "Diamond";
+
+export interface BadgeCriteriaDto {
+  eventType: BadgeEventTypeDto;
+  educationLevel?: EducationLevelCode | null;
+  minRankTier?: RankTierNameDto | null;
+  startsAt?: string | null;
+  endsAt?: string | null;
+  note?: string | null;
+}
+
 export interface BadgeCatalogItemDto {
   id: string;
   code: string;
   name: string;
   description: string | null;
-  criteria: Record<string, unknown> | null;
+  criteria: BadgeCriteriaDto | Record<string, unknown> | null;
   targetValue: number | null;
   iconAsset: AssetSummaryDto | null;
 }
@@ -303,6 +323,9 @@ export interface ChallengeCatalogItemDto {
   title: string;
   description: string | null;
   period: string | null;
+  startsAt?: string | null;
+  endsAt?: string | null;
+  rule?: Record<string, unknown> | null;
   gameModuleVersionId: string | null;
   maxScore: number | null;
   isActive: boolean;

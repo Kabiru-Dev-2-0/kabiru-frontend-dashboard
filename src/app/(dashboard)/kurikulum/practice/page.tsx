@@ -1,27 +1,56 @@
 "use client";
 
 import * as React from "react";
-import { Code2, Lightbulb, Plus, Trash2 } from "lucide-react";
+import Link from "next/link";
+import {
+  Code2,
+  Eye,
+  EyeOff,
+  Lightbulb,
+  Plus,
+  Trash2,
+} from "lucide-react";
 import { CurriculumFilterBar } from "@/components/kurikulum/CurriculumFilterBar";
 import { Alert } from "@/components/ui/Alert";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import Dialog from "@/components/ui/Dialog";
-import { InputField } from "@/components/ui/InputField";
-import { SelectField } from "@/components/ui/SelectField";
-import { SwitchButton } from "@/components/ui/SwitchButton";
+import DialogConfirmation from "@/components/ui/DialogConfirmation";
 import { MOCK_MATERIAL_AUTHORING, MOCK_PRACTICES } from "@/data/mock-studio";
 import { useCurriculumSelector } from "@/hooks/useCurriculumSelector";
 import { apiFetch, ApiClientError } from "@/lib/api-client";
-import {
-  CreateTestSchema,
-  type BloomLevelDto,
-  type DifficultyTypeDto,
-  type MaterialAuthoringDetailDto,
-  type PracticeCaseStudyItemDto,
-  type TestHintDetailDto,
+import type {
+  BloomLevelDto,
+  DifficultyTypeDto,
+  MaterialAuthoringDetailDto,
+  PracticeCaseStudyItemDto,
+  TestHintDetailDto,
 } from "@/types/learning";
+
+const DIFFICULTY_META: Record<
+  DifficultyTypeDto,
+  { label: string; dotClass: string; textClass: string }
+> = {
+  easy: { label: "Mudah", dotClass: "bg-[#00BC7D]", textClass: "text-[#008559]" },
+  medium: { label: "Sedang", dotClass: "bg-[#E8A200]", textClass: "text-[#A66E00]" },
+  hard: { label: "Sulit", dotClass: "bg-[#FB2C36]", textClass: "text-[#D92D20]" },
+};
+
+const BLOOM_LABELS: Record<BloomLevelDto, string> = {
+  remember: "Mengingat",
+  understand: "Memahami",
+  apply: "Menerapkan",
+  analyze: "Menganalisis",
+  evaluate: "Mengevaluasi",
+  create: "Mencipta",
+};
+
+const HINT_LEVEL_META: Array<{ level: 1 | 2 | 3; label: string; helper: string }> = [
+  { level: 1, label: "Level 1 • Pseudocode", helper: "Langkah logika bahasa manusia" },
+  { level: 2, label: "Level 2 • Cloze Code", helper: "Kerangka kode rumpang" },
+  { level: 3, label: "Level 3 • Full Code", helper: "Contoh solusi lengkap" },
+];
 
 const STATIC_HINTS_LOOKUP: Record<number, string> = {
   1: "Langkah 1: Hitung alamat memori elemen ke-i dengan rumus base_address + (i * ukuran_elemen).\nLangkah 2: Karena operasi aritmatika ini hanya 1 langkah konstan, tentukan notasinya.",
@@ -38,6 +67,7 @@ export default function KurikulumPracticePage() {
     selectedSubjectId,
     selectedTopicId,
     selectedMaterialId,
+    activeMaterial,
     setSelectedMaterialId,
     handleSelectLevel,
     handleSelectSubject,
@@ -48,32 +78,17 @@ export default function KurikulumPracticePage() {
   const [authoringDetail, setAuthoringDetail] = React.useState<MaterialAuthoringDetailDto | null>(
     MOCK_MATERIAL_AUTHORING["11111111-1111-4111-8111-111111111301"] ?? null,
   );
-  const [revealedHints, setRevealedHints] = React.useState<Record<string, string>>({});
   const [feedback, setFeedback] = React.useState<{ type: "success" | "fail"; message: string } | null>(null);
 
-  // Modal Tambah Practice
-  const [isModalOpen, setIsModalOpen] = React.useState(false);
-  const [testNumber, setTestNumber] = React.useState(1);
-  const [testTitle, setTestTitle] = React.useState("");
-  const [testPrompt, setTestPrompt] = React.useState("");
-  const [testPoints, setTestPoints] = React.useState(20);
-  const [testDifficulty, setTestDifficulty] = React.useState<DifficultyTypeDto>("medium");
-  const [testBloom, setTestBloom] = React.useState<BloomLevelDto>("apply");
-  const [hint1Pseudocode, setHint1Pseudocode] = React.useState(
-    "Langkah 1: Inisialisasi variabel penyimpan nilai maksimum dengan elemen indeks ke-0.\nLangkah 2: Bandingkan tiap elemen berikutnya dalam perulangan.",
-  );
-  const [hint2Cloze, setHint2Cloze] = React.useState(
-    "def find_max(arr):\n    maks = arr[0]\n    for x in arr:\n        if x > ___:\n            maks = x\n    return maks",
-  );
-  const [hint3Full, setHint3Full] = React.useState(
-    "def find_max(arr):\n    maks = arr[0]\n    for x in arr:\n        if x > maks:\n            maks = x\n    return maks",
-  );
-  const [sampleInput, setSampleInput] = React.useState("[3, 9, 1, 5]");
-  const [sampleOutput, setSampleOutput] = React.useState("9");
-  const [hiddenInput, setHiddenInput] = React.useState("[-10, -3, -50]");
-  const [hiddenOutput, setHiddenOutput] = React.useState("-3");
-  const [includeHiddenCase, setIncludeHiddenCase] = React.useState(true);
-  const [isCreating, setIsCreating] = React.useState(false);
+  // Modal Detail Practice (inspect Hint & Test Cases secara bersih)
+  const [detailTarget, setDetailTarget] = React.useState<PracticeCaseStudyItemDto | null>(null);
+  const [activeHintLevel, setActiveHintLevel] = React.useState<1 | 2 | 3>(1);
+  const [revealedHints, setRevealedHints] = React.useState<Record<string, string>>({});
+  const [loadingHintKey, setLoadingHintKey] = React.useState<string | null>(null);
+
+  // Konfirmasi Hapus
+  const [deleteTarget, setDeleteTarget] = React.useState<PracticeCaseStudyItemDto | null>(null);
+  const [isDeleting, setIsDeleting] = React.useState(false);
 
   // Load practices & authoring detail saat materi berubah
   React.useEffect(() => {
@@ -99,161 +114,133 @@ export default function KurikulumPracticePage() {
     };
   }, [selectedMaterialId]);
 
-  const visiblePractices = selectedMaterialId ? practices : [];
+  const visiblePractices = React.useMemo(
+    () => (selectedMaterialId ? [...practices].sort((a, b) => a.number - b.number) : []),
+    [selectedMaterialId, practices],
+  );
+
   const activeAuthoring =
     selectedMaterialId && authoringDetail?.id === selectedMaterialId ? authoringDetail : null;
 
-  const handleOpenHint = async (testId: string, level: number) => {
-    const cacheKey = `${testId}-${level}`;
-    try {
-      const res = await apiFetch<TestHintDetailDto>(`/api/learning/tests/${testId}/hints/${level}`);
-      if (res.data?.content) {
-        setRevealedHints((prev) => ({ ...prev, [cacheKey]: res.data.content }));
-        return;
-      }
-    } catch {
-      // Fallback ke seed static hint
-    }
-    setRevealedHints((prev) => ({
-      ...prev,
-      [cacheKey]: STATIC_HINTS_LOOKUP[level] ?? "Isi hint tersedia.",
-    }));
-  };
+  const summary = React.useMemo(() => {
+    const totalExp = visiblePractices.reduce((acc, p) => acc + (p.points ?? 0), 0);
+    return { totalExp };
+  }, [visiblePractices]);
 
-  const openCreateModal = () => {
-    if (!selectedMaterialId) {
-      setFeedback({ type: "fail", message: "Pilih Materi Bacaan terlebih dahulu." });
-      return;
-    }
-    const nextNum = visiblePractices.reduce((max, p) => Math.max(max, p.number), 0) + 1;
-    setTestNumber(nextNum);
-    setTestTitle("");
-    setTestPrompt("");
-    setTestPoints(20);
-    setTestDifficulty("medium");
-    setTestBloom("apply");
-    setIsModalOpen(true);
-  };
+  const nextPracticeNumber = React.useMemo(
+    () => visiblePractices.reduce((max, p) => Math.max(max, p.number), 0) + 1,
+    [visiblePractices],
+  );
 
-  const handleCreatePractice = async () => {
-    const parsed = CreateTestSchema.safeParse({
+  const createPracticeHref = React.useMemo(() => {
+    if (!selectedMaterialId) return "/kurikulum/practice/baru";
+    const qs = new URLSearchParams({
       materialId: selectedMaterialId,
-      gameModuleVersionId: null,
-      number: testNumber,
-      title: testTitle,
-      questionType: "case_study" as const,
-      prompt: testPrompt,
-      points: testPoints,
-      difficulty: testDifficulty,
-      bloomLevel: testBloom,
-      maxAttempts: 3,
-      status: "published" as const,
-      hints: [
-        { level: 1, type: "pseudocode" as const, content: hint1Pseudocode },
-        { level: 2, type: "cloze_code" as const, content: hint2Cloze },
-        { level: 3, type: "full_code" as const, content: hint3Full },
-      ],
-      testCases: [
-        { input: sampleInput, expectedOutput: sampleOutput, weight: 1, isHidden: false },
-        ...(includeHiddenCase
-          ? [{ input: hiddenInput, expectedOutput: hiddenOutput, weight: 2, isHidden: true }]
-          : []),
-      ],
+      nextNumber: String(nextPracticeNumber),
     });
+    if (activeMaterial?.title) qs.set("materialTitle", activeMaterial.title);
+    return `/kurikulum/practice/baru?${qs.toString()}`;
+  }, [selectedMaterialId, nextPracticeNumber, activeMaterial]);
 
-    if (!parsed.success) {
-      setFeedback({ type: "fail", message: parsed.error.issues[0]?.message ?? "Data practice tidak valid." });
-      return;
+  const loadHintContent = React.useCallback(
+    async (testId: string, level: 1 | 2 | 3) => {
+      const cacheKey = `${testId}-${level}`;
+      if (revealedHints[cacheKey]) return;
+
+      setLoadingHintKey(cacheKey);
+      try {
+        const res = await apiFetch<TestHintDetailDto>(`/api/learning/tests/${testId}/hints/${level}`);
+        if (res.data?.content) {
+          setRevealedHints((prev) => ({ ...prev, [cacheKey]: res.data.content }));
+          return;
+        }
+      } catch {
+        // Fallback hanya untuk mode simulasi offline
+        setRevealedHints((prev) => ({
+          ...prev,
+          [cacheKey]: STATIC_HINTS_LOOKUP[level] ?? "Isi hint belum tersedia.",
+        }));
+      } finally {
+        setLoadingHintKey(null);
+      }
+    },
+    [revealedHints],
+  );
+
+  const handleOpenDetail = (pr: PracticeCaseStudyItemDto) => {
+    const sortedLevels = [...pr.availableHints].map((h) => h.level).sort((a, b) => a - b);
+    const firstLevel = (sortedLevels[0] as 1 | 2 | 3 | undefined) ?? 1;
+    setDetailTarget(pr);
+    setActiveHintLevel(firstLevel);
+    if (sortedLevels.length > 0) {
+      void loadHintContent(pr.id, firstLevel);
     }
+  };
 
-    setIsCreating(true);
+  const handleConfirmDeletePractice = async () => {
+    if (!deleteTarget) return;
+    const target = deleteTarget;
+    setIsDeleting(true);
     try {
-      await apiFetch("/api/learning/tests", { method: "POST", body: parsed.data });
-      const [prRes, authRes] = await Promise.all([
-        apiFetch<PracticeCaseStudyItemDto[]>(`/api/learning/materials/${selectedMaterialId}/practices`),
-        apiFetch<MaterialAuthoringDetailDto>(`/api/learning/materials/${selectedMaterialId}/authoring`),
-      ]);
-      if (Array.isArray(prRes.data)) setPractices(prRes.data);
-      if (authRes.data) setAuthoringDetail(authRes.data);
-      setIsModalOpen(false);
-      setFeedback({
-        type: "success",
-        message: `Practice "${testTitle}" lengkap dengan 3-Level Hint & Test Cases berhasil disimpan.`,
-      });
+      await apiFetch(`/api/learning/tests/${target.id}`, { method: "DELETE" });
+      setPractices((prev) => prev.filter((p) => p.id !== target.id));
+      setDeleteTarget(null);
+      setFeedback({ type: "success", message: `Practice "${target.title}" berhasil dihapus.` });
     } catch (error) {
       if (error instanceof ApiClientError && error.code === "SIMULATED_OFFLINE_SESSION") {
-        const newId = `11111111-1111-4111-8111-${Math.floor(100000000000 + Math.random() * 899999999999)}`;
-        setPractices((prev) => [
-          ...prev,
-          {
-            id: newId,
-            materialId: selectedMaterialId,
-            number: testNumber,
-            title: testTitle,
-            questionType: "case_study",
-            prompt: testPrompt,
-            points: testPoints,
-            difficulty: testDifficulty,
-            bloomLevel: testBloom,
-            maxAttempts: 3,
-            gameModuleVersionId: null,
-            gameModule: null,
-            payload: null,
-            sampleTestCases: [{ id: "tc-sample", input: sampleInput, expectedOutput: sampleOutput }],
-            availableHints: [
-              { id: "h-1", level: 1, type: "pseudocode" },
-              { id: "h-2", level: 2, type: "cloze_code" },
-              { id: "h-3", level: 3, type: "full_code" },
-            ],
-          },
-        ]);
-        setIsModalOpen(false);
-        setFeedback({ type: "success", message: `Practice "${testTitle}" ditambahkan (simulasi).` });
+        setPractices((prev) => prev.filter((p) => p.id !== target.id));
+        setDeleteTarget(null);
+        setFeedback({ type: "success", message: `Practice "${target.title}" dihapus dari sesi simulasi.` });
       } else {
         setFeedback({
           type: "fail",
-          message: error instanceof Error ? error.message : "Gagal menyimpan practice.",
+          message: error instanceof Error ? error.message : "Gagal menghapus practice.",
         });
       }
     } finally {
-      setIsCreating(false);
+      setIsDeleting(false);
     }
   };
 
-  const handleDeletePractice = async (testId: string, title: string) => {
-    try {
-      await apiFetch(`/api/learning/tests/${testId}`, { method: "DELETE" });
-      setPractices((prev) => prev.filter((p) => p.id !== testId));
-      setFeedback({ type: "success", message: `Practice "${title}" berhasil dihapus.` });
-    } catch (error) {
-      if (error instanceof ApiClientError && error.code === "SIMULATED_OFFLINE_SESSION") {
-        setPractices((prev) => prev.filter((p) => p.id !== testId));
-        setFeedback({ type: "success", message: `Practice "${title}" dihapus dari sesi simulasi.` });
-      } else {
-        setFeedback({ type: "fail", message: "Gagal menghapus practice." });
-      }
-    }
-  };
+  const detailTestCases = React.useMemo(() => {
+    if (!detailTarget) return [];
+    const authoringTest = activeAuthoring?.tests?.find((t) => t.id === detailTarget.id);
+    if (authoringTest?.testCases) return authoringTest.testCases;
+    return detailTarget.sampleTestCases.map((tc) => ({ ...tc, weight: 1, isHidden: false }));
+  }, [detailTarget, activeAuthoring]);
+
+  const detailAvailableLevelSet = React.useMemo(
+    () => new Set((detailTarget?.availableHints ?? []).map((h) => h.level)),
+    [detailTarget],
+  );
 
   return (
     <div className="space-y-5">
-      {/* Header Fokus: Practice & Hint */}
+      {/* Header Fokus: Practice & Hint (Khusus SMA) */}
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
-          <h1 className="font-encode text-2xl font-bold text-[#11181C]">Practice &amp; Hint</h1>
+          <div className="flex items-center gap-2">
+            <h1 className="font-encode text-2xl font-bold text-[#11181C]">Practice &amp; Hint</h1>
+            <Badge color="primary-outline" size="sm">
+              Khusus SMA
+            </Badge>
+          </div>
           <p className="mt-1 text-xs text-[#606876]">
-            Kelola soal latihan studi kasus coding beserta 3 tingkat Hint bertingkat dan test cases evaluasi otomatis.
+            Khusus jenjang SMA — soal latihan studi kasus coding beserta Hint 1–3, test cases, dan sumber perhitungan Rank siswa SMA.
           </p>
         </div>
 
-        <Button
-          variant="primary"
-          leftIcon={<Plus size={15} />}
-          onClick={openCreateModal}
-          disabled={!selectedMaterialId}
-        >
-          Tambah Practice
-        </Button>
+        {selectedMaterialId ? (
+          <Link href={createPracticeHref} className="no-underline">
+            <Button variant="primary" leftIcon={<Plus size={15} />}>
+              Tambah Practice
+            </Button>
+          </Link>
+        ) : (
+          <Button variant="primary" leftIcon={<Plus size={15} />} disabled>
+            Tambah Practice
+          </Button>
+        )}
       </div>
 
       {feedback && (
@@ -265,10 +252,11 @@ export default function KurikulumPracticePage() {
         />
       )}
 
-      {/* Filter Bar: Jenjang -> Mapel -> Bab -> Materi */}
+      {/* Filter Bar: Terkunci SMA -> Mapel -> Bab -> Materi */}
       <CurriculumFilterBar
         mode="material"
         selectedLevel={selectedLevel}
+        lockedLevel="SMA"
         subjects={subjects}
         topics={topics}
         materials={materials}
@@ -281,303 +269,336 @@ export default function KurikulumPracticePage() {
         onSelectMaterial={setSelectedMaterialId}
       />
 
-      {/* Daftar Practice */}
-      <div className="space-y-4">
-        {visiblePractices.length === 0 ? (
-          <Card padding={32} className="border-[#E8E8E8] bg-white text-center">
-            <p className="text-sm font-semibold text-[#11181C]">Belum ada Practice Studi Kasus pada materi ini.</p>
-            <p className="mt-1 text-xs text-[#606876]">
-              Klik &quot;Tambah Practice&quot; di kanan atas untuk membuat soal coding dengan 3-Level Hint.
+      {/* Daftar Practice dalam 1 Card + Tabel Minimalis */}
+      {!activeMaterial ? (
+        <Card padding={36} className="border-[#E8E8E8] bg-white text-center">
+          <div className="mx-auto flex max-w-md flex-col items-center gap-3">
+            <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-[#E9F2F9] text-[#2370AF]">
+              <Code2 size={20} />
+            </div>
+            <h3 className="text-base font-semibold text-[#11181C]">Belum ada Materi yang dipilih</h3>
+            <p className="text-xs leading-relaxed text-[#606876]">
+              Buat atau pilih materi terlebih dahulu di halaman Materi &amp; Topik untuk menambahkan latihan Practice.
             </p>
-          </Card>
-        ) : (
-          visiblePractices.map((pr) => {
-            const authoringTest = activeAuthoring?.tests?.find((t) => t.id === pr.id);
-
-            return (
-              <Card key={pr.id} padding={20} className="space-y-4 border-[#E8E8E8] bg-white">
-                <div className="flex flex-wrap items-start justify-between gap-4">
-                  <div className="space-y-1.5">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <Badge color="success" size="sm">
-                        Practice #{pr.number}
-                      </Badge>
-                      <h3 className="text-base font-bold text-[#11181C]">{pr.title}</h3>
-                      <Badge color="primary-outline" size="sm">
-                        Bloom: {pr.bloomLevel}
-                      </Badge>
-                      <Badge color="warning-outline" size="sm">
-                        {pr.points} Poin • Max {pr.maxAttempts ?? 3}x Percobaan
-                      </Badge>
-                    </div>
-                    <p className="text-xs leading-relaxed text-[#3A3F48]">{pr.prompt}</p>
-                  </div>
-
-                  <button
-                    type="button"
-                    onClick={() => handleDeletePractice(pr.id, pr.title)}
-                    className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg border border-[#E8E8E8] bg-white text-[#FB2C36] hover:bg-[#FFF5F5]"
-                    aria-label="Hapus Practice"
-                  >
-                    <Trash2 size={14} />
-                  </button>
-                </div>
-
-                <div className="grid gap-4 lg:grid-cols-2">
-                  {/* 3-Level Hint */}
-                  <div className="rounded-xl border border-[#E8E8E8] bg-[#FAFCFF] p-4">
-                    <div className="mb-2.5 flex items-center justify-between">
-                      <div className="flex items-center gap-1.5 text-xs font-bold text-[#11181C]">
-                        <Lightbulb size={15} className="text-[#F5A524]" />
-                        <span>Hint Bertingkat (3 Level)</span>
-                      </div>
-                      <Badge color="warning-outline" size="sm">
-                        {pr.availableHints.length} Level Tersedia
-                      </Badge>
-                    </div>
-
-                    <div className="flex flex-wrap gap-2">
-                      {[
-                        { level: 1, label: "Level 1: Pseudocode" },
-                        { level: 2, label: "Level 2: Cloze Code" },
-                        { level: 3, label: "Level 3: Full Code" },
-                      ].map((h) => {
-                        const key = `${pr.id}-${h.level}`;
-                        return (
-                          <Button
-                            key={h.level}
-                            size="sm"
-                            variant={revealedHints[key] ? "primary" : "primary-outline"}
-                            onClick={() => handleOpenHint(pr.id, h.level)}
-                          >
-                            {h.label}
-                          </Button>
-                        );
-                      })}
-                    </div>
-
-                    <div className="mt-3 space-y-2">
-                      {[1, 2, 3].map((lvl) => {
-                        const content = revealedHints[`${pr.id}-${lvl}`];
-                        if (!content) return null;
-                        return (
-                          <div key={lvl} className="rounded-lg border border-[#D1D3D8] bg-[#11181C] p-3 text-xs">
-                            <div className="mb-1 font-bold text-[#6ADCFC]">Isi Hint Level {lvl}:</div>
-                            <pre className="m-0 overflow-x-auto whitespace-pre-wrap font-mono text-[11px] text-[#E6F8F2]">
-                              {content}
-                            </pre>
-                          </div>
-                        );
-                      })}
-                    </div>
-                  </div>
-
-                  {/* Test Cases */}
-                  <div className="rounded-xl border border-[#E8E8E8] bg-[#FAFCFF] p-4">
-                    <div className="mb-2.5 flex items-center justify-between">
-                      <div className="flex items-center gap-1.5 text-xs font-bold text-[#11181C]">
-                        <Code2 size={15} className="text-[#277BC0]" />
-                        <span>Test Cases Evaluasi Kode</span>
-                      </div>
-                      <Badge color="primary-outline" size="sm">
-                        Sample &amp; Hidden
-                      </Badge>
-                    </div>
-
-                    <div className="space-y-2">
-                      {(
-                        authoringTest?.testCases ??
-                        pr.sampleTestCases.map((tc) => ({ ...tc, weight: 1, isHidden: false }))
-                      ).map((tc, idx) => (
-                        <div
-                          key={tc.id ?? idx}
-                          className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[#E8E8E8] bg-white px-3 py-2 font-mono text-[11px]"
-                        >
-                          <div>
-                            <span className="text-[#606876]">Input:</span>{" "}
-                            <strong className="text-[#11181C]">{tc.input}</strong>{" "}
-                            <span className="mx-1 text-[#606876]">→</span>{" "}
-                            <span className="text-[#606876]">Output:</span>{" "}
-                            <strong className="text-[#008559]">{tc.expectedOutput}</strong>
-                          </div>
-                          <Badge color={tc.isHidden ? "error-outline" : "success-outline"} size="sm">
-                            {tc.isHidden ? `Hidden (Bobot ${tc.weight})` : `Sample Publik (Bobot ${tc.weight})`}
-                          </Badge>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                </div>
-              </Card>
-            );
-          })
-        )}
-      </div>
-
-      {/* Modal Tambah Practice */}
-      <Dialog
-        open={isModalOpen}
-        onClose={() => setIsModalOpen(false)}
-        onConfirm={handleCreatePractice}
-        isLoading={isCreating}
-        title="Tambah Practice Studi Kasus & 3-Level Hint"
-        description="Buat soal latihan coding lengkap dengan 3 tingkat bantuan bertingkat dan test cases."
-        confirmText="Simpan Practice & Hint"
-        className="max-w-[680px]"
-      >
-        <div className="max-h-[65vh] space-y-4 overflow-y-auto pr-1">
-          <div className="grid gap-3 sm:grid-cols-12">
-            <div className="sm:col-span-3">
-              <InputField
-                label="No. Urut"
-                type="number"
-                min={1}
-                value={String(testNumber)}
-                onChange={(e) => setTestNumber(Number(e.target.value) || 1)}
-                fullWidth
-              />
-            </div>
-            <div className="sm:col-span-9">
-              <InputField
-                label="Judul Soal Practice"
-                requiredMark
-                placeholder="Contoh: Studi Kasus Pencarian Nilai Maksimum Array"
-                value={testTitle}
-                onChange={(e) => setTestTitle(e.target.value)}
-                fullWidth
-              />
-            </div>
+            <Link href="/kurikulum/materi" className="no-underline">
+              <Button variant="primary" size="sm">
+                Buka Materi &amp; Topik
+              </Button>
+            </Link>
           </div>
-
-          <div className="space-y-1.5">
-            <label className="block text-xs font-semibold text-[#3A3F48]">
-              Instruksi / Prompt Soal <span className="text-[#FB2C36]">*</span>
-            </label>
-            <textarea
-              rows={3}
-              value={testPrompt}
-              onChange={(e) => setTestPrompt(e.target.value)}
-              placeholder="Tuliskan skenario soal dan fungsi yang harus dibuat siswa..."
-              className="w-full rounded-lg border border-[#BABEC6] bg-white p-2.5 text-xs text-[#3A3F48] focus:border-[#277BC0] focus:outline-none"
-            />
-          </div>
-
-          <div className="grid gap-3 sm:grid-cols-3">
-            <InputField
-              label="Poin / EXP"
-              type="number"
-              min={1}
-              max={1000}
-              value={String(testPoints)}
-              onChange={(e) => setTestPoints(Number(e.target.value) || 10)}
-              fullWidth
-            />
-            <SelectField
-              label="Kesulitan"
-              fullWidth
-              value={testDifficulty}
-              onChange={(v) => setTestDifficulty(v as DifficultyTypeDto)}
-              options={[
-                { label: "Easy", value: "easy" },
-                { label: "Medium", value: "medium" },
-                { label: "Hard", value: "hard" },
-              ]}
-            />
-            <SelectField
-              label="Taksonomi Bloom"
-              fullWidth
-              value={testBloom}
-              onChange={(v) => setTestBloom(v as BloomLevelDto)}
-              options={[
-                { label: "Remember", value: "remember" },
-                { label: "Understand", value: "understand" },
-                { label: "Apply", value: "apply" },
-                { label: "Analyze", value: "analyze" },
-                { label: "Evaluate", value: "evaluate" },
-                { label: "Create", value: "create" },
-              ]}
-            />
-          </div>
-
-          <div className="space-y-4 border-t border-[#E8E8E8] pt-4">
-            <h4 className="text-xs font-bold text-[#11181C]">Konfigurasi 3-Level Hint Bertingkat</h4>
-
-            <div className="space-y-1">
-              <label className="block text-xs font-semibold text-[#3A3F48]">
-                Hint Level 1 — Pseudocode (Langkah Algoritma)
-              </label>
-              <textarea
-                rows={2}
-                value={hint1Pseudocode}
-                onChange={(e) => setHint1Pseudocode(e.target.value)}
-                className="w-full rounded-lg border border-[#BABEC6] bg-white p-2 font-mono text-xs text-[#3A3F48]"
-              />
-            </div>
-
-            <div className="space-y-1">
-              <label className="block text-xs font-semibold text-[#3A3F48]">
-                Hint Level 2 — Cloze Code (Kerangka Kode Rumpang)
-              </label>
-              <textarea
-                rows={3}
-                value={hint2Cloze}
-                onChange={(e) => setHint2Cloze(e.target.value)}
-                className="w-full rounded-lg border border-[#BABEC6] bg-white p-2 font-mono text-xs text-[#3A3F48]"
-              />
-            </div>
-
-            <div className="space-y-1">
-              <label className="block text-xs font-semibold text-[#3A3F48]">
-                Hint Level 3 — Full Code (Solusi Referensi Lengkap)
-              </label>
-              <textarea
-                rows={3}
-                value={hint3Full}
-                onChange={(e) => setHint3Full(e.target.value)}
-                className="w-full rounded-lg border border-[#BABEC6] bg-white p-2 font-mono text-xs text-[#3A3F48]"
-              />
-            </div>
-
-            <h4 className="pt-2 text-xs font-bold text-[#11181C]">Test Cases Evaluasi</h4>
-            <div className="grid gap-3 sm:grid-cols-2">
-              <InputField
-                label="Sample Input (Publik)"
-                value={sampleInput}
-                onChange={(e) => setSampleInput(e.target.value)}
-                fullWidth
-              />
-              <InputField
-                label="Sample Expected Output"
-                value={sampleOutput}
-                onChange={(e) => setSampleOutput(e.target.value)}
-                fullWidth
-              />
-            </div>
-
-            <div className="flex items-center justify-between rounded-lg border border-[#E8E8E8] bg-[#FAFCFF] px-3 py-2">
-              <span className="text-xs font-semibold text-[#3A3F48]">Sertakan Hidden Test Case (Bobot 2x)</span>
-              <SwitchButton checked={includeHiddenCase} onChange={setIncludeHiddenCase} />
-            </div>
-
-            {includeHiddenCase && (
-              <div className="grid gap-3 sm:grid-cols-2">
-                <InputField
-                  label="Hidden Input (Rahasia)"
-                  value={hiddenInput}
-                  onChange={(e) => setHiddenInput(e.target.value)}
-                  fullWidth
-                />
-                <InputField
-                  label="Hidden Expected Output"
-                  value={hiddenOutput}
-                  onChange={(e) => setHiddenOutput(e.target.value)}
-                  fullWidth
-                />
+        </Card>
+      ) : (
+        <Card padding={20} className="space-y-4 border-[#E8E8E8] bg-white">
+          {/* Header Konteks Materi */}
+          <div className="flex flex-wrap items-start justify-between gap-3 border-b border-[#EEF1F5] pb-3.5">
+            <div>
+              <div className="flex items-center gap-2">
+                <span className="text-[11px] font-semibold uppercase tracking-wide text-[#2370AF]">
+                  Materi {activeMaterial.number}
+                </span>
+                <Badge
+                  color={activeMaterial.status === "published" ? "success-outline" : "warning-outline"}
+                  size="sm"
+                >
+                  {activeMaterial.status}
+                </Badge>
               </div>
-            )}
+              <h2 className="mt-1 text-base font-bold text-[#11181C]">{activeMaterial.title}</h2>
+              <p className="mt-0.5 text-xs text-[#606876]">
+                Soal latihan coding di bawah ini muncul di menu Practice siswa beserta hint bertahapnya.
+              </p>
+            </div>
+
+            <div className="flex items-center gap-2 text-xs text-[#606876] tabular-nums">
+              <span className="font-medium text-[#11181C]">{visiblePractices.length} practice</span>
+              <span className="text-[#CBD2DC]">•</span>
+              <span className="font-semibold text-[#008559]">+{summary.totalExp} EXP</span>
+            </div>
           </div>
-        </div>
+
+          {visiblePractices.length === 0 ? (
+            <div className="py-12 text-center">
+              <Code2 size={28} className="mx-auto mb-2.5 text-[#B4BAC5]" />
+              <p className="text-sm font-semibold text-[#11181C]">Belum ada soal Practice di materi ini</p>
+              <p className="mt-1 text-xs text-[#606876]">
+                Tambahkan soal studi kasus coding dengan 3-Level Hint dan Test Cases otomatis.
+              </p>
+              <div className="mt-4 flex justify-center">
+                <Link href={createPracticeHref} className="no-underline">
+                  <Button size="sm" variant="primary" leftIcon={<Plus size={14} />}>
+                    Buat Practice Pertama
+                  </Button>
+                </Link>
+              </div>
+            </div>
+          ) : (
+            <div className="overflow-x-auto rounded-xl border border-[#E8E8E8]">
+              <table className="w-full border-collapse text-left text-sm">
+                <thead>
+                  <tr className="border-b border-[#E8E8E8] bg-[#FAFCFF] text-xs font-semibold uppercase tracking-wide text-[#606876]">
+                    <th className="w-16 px-4 py-2.5">No.</th>
+                    <th className="px-4 py-2.5">Soal Practice</th>
+                    <th className="w-60 px-4 py-2.5">Hint &amp; Test Cases</th>
+                    <th className="w-36 px-4 py-2.5">Poin &amp; Level</th>
+                    <th className="w-36 px-4 py-2.5 text-right">Aksi</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[#EEF1F5] bg-white">
+                  {visiblePractices.map((pr) => {
+                    const diff = DIFFICULTY_META[pr.difficulty] ?? DIFFICULTY_META.medium;
+                    const authoringTest = activeAuthoring?.tests?.find((t) => t.id === pr.id);
+                    const allCases =
+                      authoringTest?.testCases ??
+                      pr.sampleTestCases.map((tc) => ({ ...tc, weight: 1, isHidden: false }));
+                    const hiddenCount = allCases.filter((tc) => tc.isHidden).length;
+                    const publicCount = allCases.length - hiddenCount;
+                    const hintCount = pr.availableHints.length;
+
+                    return (
+                      <tr key={pr.id} className="transition-colors hover:bg-[#FAFCFF]">
+                        <td className="px-4 py-3.5 align-middle">
+                          <span className="inline-flex rounded-md bg-[#E9F2F9] px-2 py-0.5 text-xs font-bold tabular-nums text-[#1C5788]">
+                            #{pr.number}
+                          </span>
+                        </td>
+
+                        <td className="px-4 py-3.5 align-middle">
+                          <p className="font-semibold text-[#11181C]">{pr.title}</p>
+                          <p className="mt-0.5 line-clamp-1 text-xs text-[#606876]">{pr.prompt}</p>
+                        </td>
+
+                        <td className="px-4 py-3.5 align-middle">
+                          <div className="space-y-1 text-xs">
+                            <div className="flex items-center gap-1.5">
+                              <Lightbulb
+                                size={13}
+                                className={hintCount > 0 ? "text-[#E8A200]" : "text-[#B4BAC5]"}
+                                aria-hidden="true"
+                              />
+                              <span
+                                className={
+                                  hintCount > 0 ? "font-medium text-[#11181C]" : "text-[#888E9B]"
+                                }
+                              >
+                                {hintCount > 0 ? `${hintCount}/3 Level Hint` : "Belum ada hint"}
+                              </span>
+                            </div>
+                            <div className="flex items-center gap-1.5 text-[11px] text-[#606876]">
+                              <Code2 size={12} className="text-[#2370AF]" aria-hidden="true" />
+                              {allCases.length > 0 ? (
+                                <span>
+                                  {allCases.length} kasus uji ({publicCount} publik
+                                  {hiddenCount > 0 ? `, ${hiddenCount} rahasia` : ""})
+                                </span>
+                              ) : (
+                                <span className="text-[#888E9B]">Belum ada test case</span>
+                              )}
+                            </div>
+                          </div>
+                        </td>
+
+                        <td className="px-4 py-3.5 align-middle">
+                          <p className="text-xs font-semibold tabular-nums text-[#11181C]">
+                            +{pr.points} EXP
+                          </p>
+                          <div className="mt-0.5 flex items-center gap-1.5 text-[11px]">
+                            <span className={`inline-flex items-center gap-1 font-medium ${diff.textClass}`}>
+                              <span className={`h-1.5 w-1.5 rounded-full ${diff.dotClass}`} aria-hidden="true" />
+                              {diff.label}
+                            </span>
+                            <span className="text-[#CBD2DC]">•</span>
+                            <span className="text-[#606876]">{pr.maxAttempts ?? 3}x coba</span>
+                          </div>
+                        </td>
+
+                        <td className="px-4 py-3.5 text-right align-middle">
+                          <div className="inline-flex items-center justify-end gap-1.5">
+                            <Button
+                              size="sm"
+                              variant="neutral"
+                              leftIcon={<Eye size={13} />}
+                              onClick={() => handleOpenDetail(pr)}
+                            >
+                              Detail
+                            </Button>
+                            <button
+                              type="button"
+                              onClick={() => setDeleteTarget(pr)}
+                              className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg border border-[#E8E8E8] bg-white text-[#FB2C36] transition-colors hover:border-[#F5C2C7] hover:bg-[#FFF5F5]"
+                              aria-label={`Hapus practice ${pr.title}`}
+                              title="Hapus Practice"
+                            >
+                              <Trash2 size={14} />
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </Card>
+      )}
+
+      {/* Modal Detail Hint & Test Cases (Read-only inspector yang bersih) */}
+      <Dialog
+        open={Boolean(detailTarget)}
+        onClose={() => setDetailTarget(null)}
+        showConfirmButton={false}
+        cancelText="Tutup"
+        title={detailTarget ? `Practice #${detailTarget.number}: ${detailTarget.title}` : "Detail Practice"}
+        description={
+          detailTarget
+            ? `+${detailTarget.points} EXP • ${DIFFICULTY_META[detailTarget.difficulty]?.label ?? detailTarget.difficulty} • Bloom: ${BLOOM_LABELS[detailTarget.bloomLevel] ?? detailTarget.bloomLevel} • Maks. ${detailTarget.maxAttempts ?? 3}x percobaan`
+            : undefined
+        }
+        className="max-w-[760px]"
+      >
+        {detailTarget && (
+          <div className="max-h-[68vh] space-y-5 overflow-y-auto pr-1">
+            {/* Instruksi Soal */}
+            <div className="rounded-xl border border-[#E8E8E8] bg-[#FAFCFF] p-3.5">
+              <p className="mb-1 text-[11px] font-semibold uppercase tracking-wide text-[#606876]">
+                Instruksi Soal
+              </p>
+              <p className="whitespace-pre-wrap text-xs leading-relaxed text-[#11181C]">
+                {detailTarget.prompt}
+              </p>
+            </div>
+
+            {/* Hint Bertingkat (hanya tampilkan level yang benar-benar tersedia) */}
+            <div className="space-y-2.5">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-1.5 text-xs font-semibold text-[#11181C]">
+                  <Lightbulb size={14} className="text-[#E8A200]" aria-hidden="true" />
+                  <span>Hint Bertingkat</span>
+                </div>
+                <span className="text-[11px] text-[#606876]">
+                  {detailTarget.availableHints.length}/3 level tersedia
+                </span>
+              </div>
+
+              {detailTarget.availableHints.length === 0 ? (
+                <div className="rounded-xl border border-dashed border-[#D5DBE3] bg-[#FAFCFF] px-4 py-5 text-center text-xs text-[#888E9B]">
+                  Soal ini belum memiliki hint bertingkat.
+                </div>
+              ) : (
+                <div className="space-y-2.5">
+                  <div className="inline-flex flex-wrap gap-1 rounded-lg border border-[#E8E8E8] bg-[#F4F6F8] p-1">
+                    {HINT_LEVEL_META.map((h) => {
+                      const available = detailAvailableLevelSet.has(h.level);
+                      const isActive = activeHintLevel === h.level;
+                      return (
+                        <button
+                          key={h.level}
+                          type="button"
+                          disabled={!available}
+                          onClick={() => {
+                            setActiveHintLevel(h.level);
+                            void loadHintContent(detailTarget.id, h.level);
+                          }}
+                          className={[
+                            "rounded-md px-3 py-1.5 text-xs font-semibold transition-colors",
+                            !available
+                              ? "cursor-not-allowed text-[#A0A7B4] opacity-60"
+                              : isActive
+                                ? "cursor-pointer bg-[#2370AF] text-white"
+                                : "cursor-pointer text-[#606876] hover:bg-white hover:text-[#11181C]",
+                          ].join(" ")}
+                        >
+                          {h.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  <div className="rounded-xl border border-[#1E2430] bg-[#11181C] p-3.5">
+                    {loadingHintKey === `${detailTarget.id}-${activeHintLevel}` ? (
+                      <p className="font-mono text-xs text-[#9BA1AB]">Memuat isi hint...</p>
+                    ) : (
+                      <pre className="m-0 overflow-x-auto whitespace-pre-wrap font-mono text-xs leading-relaxed text-[#E6F8F2]">
+                        {revealedHints[`${detailTarget.id}-${activeHintLevel}`] ??
+                          "Klik tab level di atas untuk melihat isi hint."}
+                      </pre>
+                    )}
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {/* Test Cases */}
+            <div className="space-y-2.5">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-1.5 text-xs font-semibold text-[#11181C]">
+                  <Code2 size={14} className="text-[#2370AF]" aria-hidden="true" />
+                  <span>Test Cases Evaluasi</span>
+                </div>
+                <span className="text-[11px] text-[#606876]">{detailTestCases.length} kasus uji</span>
+              </div>
+
+              {detailTestCases.length === 0 ? (
+                <div className="rounded-xl border border-dashed border-[#D5DBE3] bg-[#FAFCFF] px-4 py-5 text-center text-xs text-[#888E9B]">
+                  Belum ada test case pada soal ini.
+                </div>
+              ) : (
+                <div className="overflow-hidden rounded-xl border border-[#E8E8E8]">
+                  <table className="w-full border-collapse text-left text-xs">
+                    <thead>
+                      <tr className="border-b border-[#E8E8E8] bg-[#FAFCFF] text-[11px] font-semibold uppercase tracking-wide text-[#606876]">
+                        <th className="px-3.5 py-2">Input</th>
+                        <th className="px-3.5 py-2">Expected Output</th>
+                        <th className="w-36 px-3.5 py-2 text-right">Visibilitas</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-[#EEF1F5] bg-white font-mono">
+                      {detailTestCases.map((tc, idx) => (
+                        <tr key={tc.id ?? idx}>
+                          <td className="px-3.5 py-2.5 text-[#11181C]">{tc.input}</td>
+                          <td className="px-3.5 py-2.5 font-semibold text-[#008559]">
+                            {tc.expectedOutput}
+                          </td>
+                          <td className="px-3.5 py-2.5 text-right font-sans">
+                            <span
+                              className={[
+                                "inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[11px] font-medium",
+                                tc.isHidden
+                                  ? "bg-[#FFF1F2] text-[#D92D20]"
+                                  : "bg-[#ECFDF5] text-[#008559]",
+                              ].join(" ")}
+                            >
+                              {tc.isHidden ? <EyeOff size={11} /> : <Eye size={11} />}
+                              {tc.isHidden ? `Hidden (${tc.weight}x)` : `Publik (${tc.weight}x)`}
+                            </span>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </div>
+          </div>
+        )}
       </Dialog>
+
+      {/* Modal Konfirmasi Hapus Practice */}
+      <DialogConfirmation
+        open={Boolean(deleteTarget)}
+        onClose={() => !isDeleting && setDeleteTarget(null)}
+        onConfirm={handleConfirmDeletePractice}
+        isLoading={isDeleting}
+        variant="danger"
+        title="Hapus Soal Practice?"
+        description={
+          deleteTarget
+            ? `Soal "${deleteTarget.title}" beserta seluruh Hint dan Test Cases-nya akan dihapus dari materi ini.`
+            : ""
+        }
+        confirmText="Ya, Hapus Practice"
+        cancelText="Batal"
+      />
     </div>
   );
 }
