@@ -34,6 +34,7 @@ export interface SandboxPreviewPlayerProps {
   versionKey?: string;
   mode?: "preview" | "student-play";
   testId?: string;
+  challengeId?: string;
   customResultScreen?: boolean;
   html: string;
   css?: string;
@@ -73,6 +74,7 @@ function SandboxPreviewPlayerInner({
   title = "Live Iframe Sandbox Preview",
   mode = "preview",
   testId,
+  challengeId,
   customResultScreen = false,
   html,
   css = "",
@@ -244,8 +246,8 @@ function SandboxPreviewPlayerInner({
       const simulatedFinalScore = Number(((rawScore / rawMax) * limitScore).toFixed(2));
       const simulatedPassed = (rawScore / rawMax) * 100 >= 70;
 
-      // 1. Mode Preview (teacher-preview / dev-preview): JANGAN panggil POST /v1/progress/submissions
-      if (mode === "preview" || !testId) {
+      // 1. Mode Preview (teacher-preview / dev-preview): JANGAN panggil endpoint submit server
+      if (mode === "preview" || (!testId && !challengeId)) {
         const previewResult: GameSubmissionResultDto = {
           finalScore: simulatedFinalScore,
           rawScore,
@@ -269,22 +271,37 @@ function SandboxPreviewPlayerInner({
         return;
       }
 
-      // 2. Mode Siswa (student-play): Panggil POST /api/progress/submissions -> POST /v1/progress/submissions
+      // 2. Mode Siswa (student-play):
+      //    - Jika challengeId ada (Side Quest / Event Game) -> POST /api/learning/challenges/:challengeId/submit
+      //    - Jika testId ada (Quiz Materi) -> POST /api/progress/submissions
       try {
         const normalized100 = Number(((rawScore / rawMax) * 100).toFixed(2));
-        const res = await apiFetch<GameSubmissionResultDto>("/api/progress/submissions", {
-          method: "POST",
-          body: {
-            testId,
-            score: normalized100,
-            rawScore,
-            rawMax,
-            ...(msg.unit ? { unit: msg.unit } : {}),
-            durationSeconds: Math.max(0, Math.round(msg.durationSeconds ?? 0)),
-            hintsUsed: msg.hintsUsed ?? 0,
-            answers: msg.answers ?? {},
-          },
-        });
+        const res = challengeId && !testId
+          ? await apiFetch<GameSubmissionResultDto>(`/api/learning/challenges/${challengeId}/submit`, {
+              method: "POST",
+              body: {
+                score: simulatedFinalScore,
+                rawScore,
+                rawMax,
+                ...(msg.unit ? { unit: msg.unit } : {}),
+                durationSeconds: Math.max(0, Math.round(msg.durationSeconds ?? 0)),
+                hintsUsed: msg.hintsUsed ?? 0,
+                answers: msg.answers ?? {},
+              },
+            })
+          : await apiFetch<GameSubmissionResultDto>("/api/progress/submissions", {
+              method: "POST",
+              body: {
+                testId,
+                score: normalized100,
+                rawScore,
+                rawMax,
+                ...(msg.unit ? { unit: msg.unit } : {}),
+                durationSeconds: Math.max(0, Math.round(msg.durationSeconds ?? 0)),
+                hintsUsed: msg.hintsUsed ?? 0,
+                answers: msg.answers ?? {},
+              },
+            });
 
         const officialResult: GameSubmissionResultDto = res.data ?? {
           finalScore: normalized100,
@@ -321,7 +338,7 @@ function SandboxPreviewPlayerInner({
         replyResult(fallbackResult);
       }
     },
-    [mode, testId, customResultScreen, onSubmissionResult],
+    [mode, testId, challengeId, customResultScreen, onSubmissionResult],
   );
 
   React.useEffect(() => {

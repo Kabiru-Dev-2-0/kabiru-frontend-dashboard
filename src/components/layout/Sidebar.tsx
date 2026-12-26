@@ -10,6 +10,7 @@ import {
   LayoutDashboard,
   LogOut,
   Settings,
+  Trophy,
   Users,
   type LucideIcon,
 } from "lucide-react";
@@ -55,7 +56,16 @@ const navItems: DashboardMenuItem[] = [
       { label: "Materi & Topik", href: "/kurikulum/materi" },
       { label: "Quiz & Game", href: "/kurikulum/quiz" },
       { label: "Practice & Hint", href: "/kurikulum/practice", badgeText: "SMA" },
-      { label: "Misi & Badge", href: "/kurikulum/sidequest" },
+    ],
+  },
+  {
+    id: "gamifikasi",
+    label: "Gamifikasi",
+    icon: Trophy,
+    children: [
+      { label: "Side Quest", href: "/gamifikasi/side-quest" },
+      { label: "Misi Belajar", href: "/gamifikasi/misi" },
+      { label: "Katalog Badge", href: "/gamifikasi/badge" },
     ],
   },
   {
@@ -268,7 +278,12 @@ function SidebarNavContent({ onLogout, role }: { onLogout?: () => void; role?: A
       return manualToggles[item.id];
     }
     const hasActiveChild = item.children?.some((child) => isChildActive(child, pathname)) ?? false;
-    return hasActiveChild || item.id === "game-studio" || item.id === "kurikulum";
+    return (
+      hasActiveChild ||
+      item.id === "game-studio" ||
+      item.id === "kurikulum" ||
+      item.id === "gamifikasi"
+    );
   };
 
   const toggleGroup = (item: DashboardMenuItem) => {
